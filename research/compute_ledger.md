@@ -16,3 +16,5 @@ Budget: minimum version ~18 T4-hours, full version ~100 (README §5). Wall-clock
 | 2026-11-23 | q2 (attempt 1) | Colab | T4 | 0.4 | 5.3 | commit `2ab4d66`; VM reclaimed ~09:39 UTC during the control gate |
 | 2026-11-23 | q2 (attempt 2: control, INT2 crash, NF4) | Colab | T4 | 1.1 | 6.4 | INT2 lost to the OverflowError (0.5 h); NF4 done; queue stopped 10:44 UTC |
 | 2026-11-23 | q3 (control, INT2, I4, I6, I8, I5 4/24) | Colab | T4 | 4.7 | 11.1 | commit `16bd6f4`; 10:44–15:25 UTC; reclaimed during I5 cell 5 |
+| 2026-11-25 | q4 (attempt 1) | Colab | T4 | 0.4 | 11.5 | commit `086876a`; 04:48–05:12 UTC; reclaimed during the control gate, no cells finished |
+| 2026-11-25 | q4 (attempt 2) | Colab | T4 | 0.35 | 11.85 | 05:13–05:34 UTC; reclaimed during the control gate again; halted for the day |

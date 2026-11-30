@@ -151,3 +151,10 @@ _(real entries start below)_
 - **Analysis** (local, `python -m src.run analyze` at `ef98c6d`, which fixes the string tertile-key bug that had silently skipped H1's length clause): **H1 refuted**, **H3 refuted (preliminary, minimum scale)**, H2 pending I5. Outputs in `results/archive/analysis_2026-11-23/` (hypothesis_report.json, frontier tables, figs 1, 2, 4).
 - Control status: PASS at `16bd6f4`.
 - Next change: resume I5 tomorrow at `ef98c6d` (analysis-only change; run path and config hashes unchanged). New session → `ship.sh` → `setup_vm.py` → upload `results/archive/q3_live.tgz` → `restore_results.py` (ARCHIVE=/content/q3_live.tgz) → queue `q4`: `control --config configs/baseline.yaml;;perhead --config configs/perhead_sweep.yaml --minimum --skip-existing`. ~20 cells × 18.5 min ≈ 6.2 h, likely two sessions.
+
+## 2026-11-25 — q4 (I5 resume): two early reclaims, halted
+- Colab refused T4 allocation (`Service Unavailable`) at 19:05 UTC on 11-23 and 06:09 UTC on 11-24; allocation succeeded at 04:48 UTC on 11-25 (~37 h after the 11-23 reclaim).
+- Attempt 1 at `086876a` (docs-only commit over `ef98c6d`): setup OK (38 tests), `q3_live.tgz` restored, queue `q4` launched. VM reclaimed ~05:12 UTC during the control gate.
+- Attempt 2 (one immediate retry): same steps; VM reclaimed ~05:34 UTC, again during the control gate.
+- No new cells. I5 is still 4/24; `results/archive/q3_live.tgz` remains the canonical archive. Keeper logs: `results/archive/q4_keeper_attempt{1,2}.log`.
+- Halted per the free-tier rule (second reclaim in a day). Next change: retry the same q4 plan on a later day.
