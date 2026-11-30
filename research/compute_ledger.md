@@ -18,3 +18,5 @@ Budget: minimum version ~18 T4-hours, full version ~100 (README §5). Wall-clock
 | 2026-11-23 | q3 (control, INT2, I4, I6, I8, I5 4/24) | Colab | T4 | 4.7 | 11.1 | commit `16bd6f4`; 10:44–15:25 UTC; reclaimed during I5 cell 5 |
 | 2026-11-25 | q4 (attempt 1) | Colab | T4 | 0.4 | 11.5 | commit `086876a`; 04:48–05:12 UTC; reclaimed during the control gate, no cells finished |
 | 2026-11-25 | q4 (attempt 2) | Colab | T4 | 0.35 | 11.85 | 05:13–05:34 UTC; reclaimed during the control gate again; halted for the day |
+| 2026-11-30 | q4 (attempt 3) | Colab | T4 | ≤0.35 | 12.2 | commit `fa56e56`; 11:43–≤12:05 UTC; reclaimed during the control gate, no cells finished |
+| 2026-11-30 | q4 (attempt 4) | Colab | T4 | ≤0.35 | 12.55 | 12:08–≤12:31 UTC; reclaimed during the control gate again; halted for the day |

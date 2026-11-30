@@ -158,3 +158,11 @@ _(real entries start below)_
 - Attempt 2 (one immediate retry): same steps; VM reclaimed ~05:34 UTC, again during the control gate.
 - No new cells. I5 is still 4/24; `results/archive/q3_live.tgz` remains the canonical archive. Keeper logs: `results/archive/q4_keeper_attempt{1,2}.log`.
 - Halted per the free-tier rule (second reclaim in a day). Next change: retry the same q4 plan on a later day.
+
+## 2026-11-30 — q4 (I5 resume): two more early reclaims, halted
+- T4 allocated at the first try at 11:43 UTC (5 days after the last reclaim); `colab usage` 0.00 units, no active assignments.
+- Attempt 3 at `fa56e56` (docs-only commit over `086876a`): setup OK (38 tests), `q3_live.tgz` restored, queue `q4` launched ~11:44. Alive at the 11:45 keeper save; gone by 12:05, during the control gate.
+- Attempt 4 (one immediate retry): same steps, queue launched 12:11. Control gate 1 of 2 passes finished by 12:18 (eager reference 7/7, cache path 2/7; GPU 98 %, 65.5 W, SM 705 MHz at 77 °C). Gone by 12:31, during the control gate.
+- No new cells. I5 is still 4/24; `results/archive/q3_live.tgz` remains the canonical archive. Keeper logs: `results/archive/q4_keeper_attempt{3,4}.log`.
+- Pattern: four sessions in a row (11-25 ×2, 11-30 ×2) reclaimed ~20 min after launch, all during the control gate, including today after 5 days without use. This no longer looks like a used-up daily allowance.
+- Halted per the free-tier rule (second reclaim in a day). Next change: decide how to get past ~20-min sessions before retrying q4.
