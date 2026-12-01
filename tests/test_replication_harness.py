@@ -65,3 +65,42 @@ def test_gate_verdict_fails_each_reason():
 def test_gate_command_registered():
     a = build_parser().parse_args(["gate", "--config", "c.yaml"])
     assert a.n == 30 and a.fn.__name__ == "cmd_gate"
+
+
+# ---------------------------------------------------------------- Task 3: model configs (frozen settings identical to Qwen's)
+from src.common.config import cell_name, load_yaml, resolve  # noqa: E402
+
+MODELS = {
+    "smollm2": ("configs/models/smollm2_1p7b.yaml", "configs/replication_smollm2.yaml", SMOL, 24, 32),
+    "olmo2": ("configs/models/olmo2_1b.yaml", "configs/replication_olmo2.yaml", OLMO, 16, 16),
+}
+CELL_DIRS = ["kv_bits8", "kv_bits4", "weight_bits4", "sparsifiersink_window_keep_frac0p5"]
+
+
+def _frozen(c, name, n_layers, n_heads):
+    assert c["model"]["name"] == name and c["model"]["n_layers"] == n_layers and c["model"]["n_heads"] == n_heads
+    assert c["model"]["dtype"] == "float32" and c["model"]["attn_implementation"] == "eager"
+    assert c["generation"]["max_new_tokens"] == 512 and c["generation"]["batch_size"] == 8 and c["generation"]["topk"] == 16
+    assert c["task"]["dataset"] == "gsm8k" and c["task"]["subset"] == "configs/gsm8k_300_stratified.json"
+    i = c["intervention"]
+    assert i["kv_scheme"] == "per_token" and i["kv_residual_tokens"] == 64 and i["weight_compute_dtype"] == "float32" and i["sparse_sink_tokens"] == 4
+
+
+@pytest.mark.parametrize("key", sorted(MODELS))
+def test_replication_configs_frozen_settings(key):
+    base_path, rep_path, name, n_layers, n_heads = MODELS[key]
+    base = resolve(load_yaml(base_path), {})
+    _frozen(base, name, n_layers, n_heads)
+    assert base["experiment_id"] == "I1_baseline"
+    rep = load_yaml(rep_path)
+    cells = rep.pop("cells_minimum")
+    assert rep["experiment_id"] == "R1_core"
+    assert [cell_name(c) for c in cells] == CELL_DIRS
+    for c in cells:
+        _frozen(resolve(rep, c), name, n_layers, n_heads)
+    assert resolve(rep, cells[3])["intervention"]["sparsifier"] == "sink_window" and resolve(rep, cells[3])["intervention"]["keep_frac"] == 0.5
+
+
+def test_answerdiv_reads_replication_cells():
+    from src.run import ANSWERDIV_EXPERIMENTS
+    assert "R1_core" in ANSWERDIV_EXPERIMENTS

@@ -458,7 +458,7 @@ def cmd_gate(args):
     return v
 
 
-ANSWERDIV_EXPERIMENTS = ("I2_weight_sweep", "I3_kv_sweep", "I4_sparse_sweep", "I6_controls", "X1_tail8_gsm8k", "X1_tail8_arc")
+ANSWERDIV_EXPERIMENTS = ("I2_weight_sweep", "I3_kv_sweep", "I4_sparse_sweep", "I6_controls", "X1_tail8_gsm8k", "X1_tail8_arc", "R1_core")
 
 
 def cmd_answerdiv(args):
