@@ -1,13 +1,13 @@
 # X2 — two-model replication of the core cells (exploratory)
 
-**Status:** 📝 prediction drafted 2026-12-01, awaiting PI sign-off · ⬜ not run
+**Status:** 🔒 prediction frozen 2026-12-01 (PI sign-off), before launch · ⬜ not run
 **Design:** `docs/superpowers/specs/2026-12-01-multimodel-replication-design.md` · **Plan:** `docs/superpowers/plans/2026-12-01-multimodel-replication.md`
 **Hypothesis served:** none registered. These are exploratory replications of Qwen findings, and the write-up labels them that way.
 
 ## 1. Question
 Do the Qwen2.5-1.5B findings hold on two open models with a different KV design: SmolLM2-1.7B-Instruct and OLMo-2-0425-1B-Instruct, both MHA with 1:1 KV sharing? Does INT4-KV damage differ between them in the direction that key sharing or key outliers would predict?
 
-## 2. Prediction (draft; frozen at PI sign-off, before launch)
+## 2. Prediction (frozen 2026-12-01 at PI sign-off, before launch)
 Qwen values for reference: reference 64.7 %; INT4-KV relative gap **0.19**; excess conversion (INT4-KV conversion minus sink + window conversion) **0.17**; NF4/reference energy **1.15**; sink + window changes 88/300 answers at 0.0 pt net.
 
 | # | Prediction (each model) | Passes if | Confidence |
