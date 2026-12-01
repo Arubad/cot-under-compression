@@ -191,3 +191,13 @@ _(real entries start below)_
 - **Gate PASS** (30 problems, 512 tokens, batch 8): accuracy 46.7 %, no NaN, cap 0 %, run-on 0 %.
 - **Baseline FAILED**: CUDA OOM (14.53 GiB in use) in `sparse_attention_forward` during the control's third pass (custom attention at keep 1.0). SmolLM2 has 32 heads and MHA KV (vs Qwen's 12 heads, 2 KV heads); the gate does not exercise the custom path. The queue stopped at the gate rule; no cells ran.
 - Fix (plan Task 7 recovery): `batch_size: 4` in both SmolLM2 configs. OLMo-2 stays at 8 (16 heads; estimated ~10 GB peak, close to Qwen's 8–9 GB).
+
+## 2026-12-01 — r1b (X2, SmolLM2-1.7B) on Kaggle: gate + control PASS, 4/4 cells; latency OOM (secondary)
+- Code `91eded9` (batch 4); kernel `arushb/cot-r1b-smollm2`, dataset `arushb/cot-r1b-inputs`, `RESULTS_ROOT=results_smollm2`, pinned stack. Pushed 05:00 UTC, complete 07:38 UTC.
+- Queue: gate rc 0 (300 s); baseline `--no-difficulty --no-head-stats` rc 0 (2 401 s); latency **rc 1** (301 s); sweep `replication_smollm2 --minimum` rc 0 (6 316 s).
+- **Gate PASS**: 46.7 % on 30, no NaN, cap 0 %, run-on 0 %. **Control PASS**: 0 cache-path and 0 sparse-path mismatches, max |Δlogprob| 0.0. `reference_model.txt` = HuggingFaceTB/SmolLM2-1.7B-Instruct; no head_stats.csv, no difficulty parquet.
+- **Reference 43.3 %.** INT8 KV 44.3 % (gap −1.0 pt [−2.7, 0.7]); **INT4 KV 44.7 % (gap −1.3 pt [−6.3, 3.3], KM 39)**; NF4 38.3 % (gap 5.0 pt [0.0, 10.0], KM 4, energy 341 vs 294 J = 1.16); sink + window 50 % 45.3 % (gap −2.0 pt [−6.7, 2.7], KM 18, 125/300 answers changed).
+- Answer-level divergence: conversion INT8 0.53 [0.36, 0.69], INT4 0.57, NF4 0.61, sink + window 0.48 [0.42, 0.54]; excess conversion INT4 − sink + window 0.09 (Qwen 0.17).
+- **Latency failed**: CUDA OOM at B=4, t=8192 (random fp32 MHA cache ≈ 12.9 GB + 6.8 GB fp32 weights). The sweep ran without `latency_model.json`, so SmolLM2's simulated (KV, sparse) energy ratios are NaN. Fix: `run_bench` now skips points that do not fit (`tests/test_latency_bench.py::test_run_bench_skips_points_that_do_not_fit`). SmolLM2's simulated energy is deferred; no prediction uses it.
+- Scoring against X2 P1–P9: see `research/experiments/X2_replication.md` (filled in after OLMo-2).
+- Artefacts: `results/archive/r1b_kaggle/`; `answer_divergence.csv` under `cot/results_smollm2/figures/`.

@@ -91,16 +91,31 @@ def fit_step_model(points: Sequence[Dict]) -> Dict:
     return {"alpha_s": float(coef[0]), "gamma_s": float(coef[1]), "beta_s": float(coef[2]), "r2": 1.0 - ss_res / ss_tot if ss_tot > 0 else float("nan"), "max_rel_resid": float(np.max(np.abs(y - pred) / y))}
 
 
-def run_bench(model, watts: float, grid: Optional[Sequence[tuple]] = None, n_steps: int = 24) -> Dict:
+def run_bench(model, watts: float, grid: Optional[Sequence[tuple]] = None, n_steps: int = 24, bench=None) -> Dict:
+    """Benchmark the grid and fit the step model.  A point whose cache does not fit in GPU memory (MHA
+    models with fp32 KV, e.g. SmolLM2 at B=4, t=8192) is skipped and listed under ``skipped``."""
+    import torch
+
     from ..interventions.kv_quant import kv_bytes
     from ..interventions.weight_quant import weight_bytes
 
+    bench = bench or bench_point
     cfg = model.config
     hd = getattr(cfg, "head_dim", None) or cfg.hidden_size // cfg.num_attention_heads
     elem_bits = 8 * next(model.parameters()).element_size()
-    points = []
+    points, skipped = [], []
     for B, t in grid or default_grid():
-        s = bench_point(model, B, t, n_steps=n_steps)
+        oom = False
+        try:
+            s = bench(model, B, t, n_steps=n_steps)
+        except torch.OutOfMemoryError:
+            oom = True  # free memory outside the except block, once the traceback's frames are released
+        if oom:
+            skipped.append([B, t])
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            print(f"[latency_bench] B={B:>2} t={t:>5}  skipped: CUDA out of memory", flush=True)
+            continue
         points.append({"B": B, "t": t, "step_s": s})
         print(f"[latency_bench] B={B:>2} t={t:>5}  {s * 1e3:7.2f} ms/step", flush=True)
     fit = fit_step_model(points)
@@ -108,6 +123,7 @@ def run_bench(model, watts: float, grid: Optional[Sequence[tuple]] = None, n_ste
     w = weight_bytes(model)
     fit.update({
         "points": points,
+        "skipped": skipped,
         "w_bytes": w,
         "kv_bytes_per_token": kv_tok,
         "ref_kv_bits": elem_bits,

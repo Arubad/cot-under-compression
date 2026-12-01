@@ -23,3 +23,27 @@ def test_simulated_energy_scalings():
     assert np.isclose(ref - sparse, 0.5 * kv_term)
     assert np.isclose(simulated_energy_per_problem(lm, 1, 800, 200) - ref, 70.0 * 0.05 * 200 * (1 - 1 / 8))
     assert np.isnan(simulated_energy_per_problem({"source": "in_run_fit_diagnostic"}, 8, 800, 200))
+
+
+def test_run_bench_skips_points_that_do_not_fit():
+    """r1b: SmolLM2's latency step died on CUDA OOM at B=4, t=8192 (MHA fp32 KV + fp32 weights).
+    A point that does not fit is skipped and logged; the fit uses the points that ran."""
+    from types import SimpleNamespace
+
+    import torch
+
+    from src.harness import latency_bench as lb
+
+    model = torch.nn.Linear(4, 4)
+    model.config = SimpleNamespace(num_hidden_layers=2, num_key_value_heads=2, num_attention_heads=2, hidden_size=8, head_dim=4)
+    a, g, b = 0.05, 0.002, 3e-7
+
+    def fake_bench(m, B, t, n_steps=24):
+        if B * t > 16384:
+            raise torch.OutOfMemoryError("CUDA out of memory")
+        return a + g * B + b * B * t
+
+    fit = lb.run_bench(model, watts=70.0, bench=fake_bench)
+    assert fit["points"] and all(p["B"] * p["t"] <= 16384 for p in fit["points"])
+    assert [4, 8192] in fit["skipped"] and all(B * t > 16384 for B, t in fit["skipped"])
+    assert np.isclose(fit["beta_s"], b) and fit["source"] == "latency_bench"
