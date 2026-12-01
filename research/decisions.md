@@ -55,3 +55,10 @@ Format: `## D-NNN — YYYY-MM-DD — title`, then *Decision / Alternatives / Rea
 - **Consequence:** (a) the control must reproduce the Colab-built I1 cache token-for-token before any Kaggle cell counts — it did (0/50). (b) Per D-002(c), energy from Kaggle and Colab is not pooled; I5's outcomes are accuracy and divergence, so nothing is pooled. (c) Kaggle shows no logs or output until a kernel finishes, so progress is blind; the kernel must finish within the 12 h GPU limit.
 - **Amendment needed?** No (same hardware class, same code, same stack).
 
+
+## D-008 — 2026-12-01 — two-model replication (X2): design choices
+- **Decision:** replicate the core GSM8K-300 cells on SmolLM2-1.7B-Instruct and OLMo-2-0425-1B-Instruct (PI's choice of approach B and of the model pair). Each model gets its own `RESULTS_ROOT`, and its baseline keeps the experiment ID `I1_baseline` inside that root (the reference-energy lookup needs it); replication cells use `R1_core`. Sweeps refuse to run if the reference cache was built by another model (`reference_model.txt`). The baseline runs with `--no-difficulty --no-head-stats`, so the reference is also a clean energy measurement. Each model passes a 512-token gate run first. The harness is not patched per model.
+- **Alternatives:** A (no new models), C (add an age-graded KV method), and adding gated Llama-3.2-1B.
+- **Reason:** "one model only" is the main weakness of the workshop paper; MHA models also give a descriptive test of the key-sharing / key-outlier reading of DIAG B.
+- **Consequence:** energy is compared only within a model; SmolLM2's head_dim (64) confounds its INT4-KV contrast, so OLMo-2 vs Qwen is the clean pair; H1's within-stratum test stays Qwen-only (no difficulty labels for the new models).
+- **Amendment needed?** No: exploratory, outside H1–H3; predictions frozen in `research/experiments/X2_replication.md` before launch.
