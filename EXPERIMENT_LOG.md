@@ -166,3 +166,12 @@ _(real entries start below)_
 - No new cells. I5 is still 4/24; `results/archive/q3_live.tgz` remains the canonical archive. Keeper logs: `results/archive/q4_keeper_attempt{3,4}.log`.
 - Pattern: four sessions in a row (11-25 ×2, 11-30 ×2) reclaimed ~20 min after launch, all during the control gate, including today after 5 days without use. This no longer looks like a used-up daily allowance.
 - Halted per the free-tier rule (second reclaim in a day). Next change: decide how to get past ~20-min sessions before retrying q4.
+
+## 2026-11-30 — q4 on Kaggle (I5 resume): control bit-exact cross-platform, I5 24/24, H2 under-powered (floor effect)
+- Platform switch (D-007): private dataset `arushb/cot-q4-inputs` (git archive of `1686197` + `q3_live.tgz`), private script kernel `arushb/cot-q4-i5-resume`, GPU T4 ×2 with `CUDA_VISIBLE_DEVICES=0`. Colab stack pinned (torch 2.14.1+cu130, transformers 5.22.1, accelerate 1.15.0, bitsandbytes 0.50.2; Python 3.13.16; NumPy 2.1.3). 38 tests pass.
+- Queue q4: `control --config configs/baseline.yaml` → rc 0 in 903 s; `perhead --config configs/perhead_sweep.yaml --minimum --skip-existing` → rc 0 in 23 178 s (6.4 h, 20 cells incl. the cut-off `layer9_head0`). Pushed 16:21 UTC, complete 23:12 UTC.
+- Control: PASS — 0/50 mismatches against the Colab-built I1 reference cache, 0 cache-path and 0 sparse-path mismatches, max |Δlogprob| 0.0, accuracy 54 % on the 50-problem control set.
+- I5: 20/24 heads Δacc = 0, 4/24 lose one problem (0.33 pt); max mean KL 4.9e-6; no finite KM median. ρ(entropy, Δacc) = −0.40, ρ(top-10 % mass, Δacc) = +0.18; secondary ρ(entropy, KL) = 0.04, ρ(entropy, hazard) = 0.09.
+- **Analysis** (local, `python -m src.run analyze` at `1686197` on the merged results): H1 refuted, **H2 under-powered** (registered rule, |ρ| between 0.3 and 0.6; sign opposite to the prediction — Q17), H3 refuted; frontier tables unchanged from 2026-11-23. Outputs: `results/archive/analysis_2026-11-30/` (incl. fig3_perhead_entropy.png).
+- Artefacts: `results/archive/q4_kaggle/` (`q4_results.tgz` is now the canonical archive; kernel log `cot-q4-i5-resume.log`; `logs/pip_freeze_kaggle.txt`, `logs/nvidia_smi_kaggle.txt`).
+- Next change: PI decisions Q15–Q17, then Milestone 4 (selector table, write-up).

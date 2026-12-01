@@ -47,3 +47,11 @@ Format: `## D-NNN — YYYY-MM-DD — title`, then *Decision / Alternatives / Rea
 - **Reason:** see each open-question row. Single-head sparsification now ranks only the selected heads. The mask is identical (unit test), but I5 runs about 3× cheaper in its sparsified layer.
 - **Consequence:** config hashes change for every config. I1's results stay valid: the eager path is unchanged, and the control re-checks it against the I1 cache before any sweep. Q6 is answered: the Colab account is free tier (0 compute units). Sessions can be reclaimed, so the run queue checkpoints per cell (`--skip-existing`) and results are downloaded after every job.
 - **Amendment needed?** Done (A1–A9).
+
+## D-007 — 2026-11-30 — I5 resume (q4) runs on Kaggle, with the Colab stack pinned
+- **Decision:** at the PI's instruction, run q4 on Kaggle (T4, one GPU of two) instead of free-tier Colab. Code and the canonical results archive go in a private Kaggle dataset; a private script kernel reproduces the Colab flow (pinned stack → tests → restore → control gate → `perhead --skip-existing`).
+- **Alternatives:** keep retrying free-tier Colab; buy Colab compute units.
+- **Reason:** four Colab sessions in a row (11-25 ×2, 11-30 ×2) were reclaimed ~20 min after launch, inside the control gate, which is shorter than one I5 cell (~18.5 min) plus the gate.
+- **Consequence:** (a) the control must reproduce the Colab-built I1 cache token-for-token before any Kaggle cell counts — it did (0/50). (b) Per D-002(c), energy from Kaggle and Colab is not pooled; I5's outcomes are accuracy and divergence, so nothing is pooled. (c) Kaggle shows no logs or output until a kernel finishes, so progress is blind; the kernel must finish within the 12 h GPU limit.
+- **Amendment needed?** No (same hardware class, same code, same stack).
+

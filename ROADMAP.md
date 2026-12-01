@@ -35,11 +35,11 @@ Ten weeks, one project at a time, minimum-viable version first. Tick boxes as yo
 - [x] I2 INT4 weights — NF4 59.0 %, 2026-11-23
 - [x] I3 KV INT8 and INT4 per-token (+ INT2, amendment A7) — 2026-11-23; H1 refuted at minimum scale
 - [x] I4 sink + window and top-k at 50 % (speed/energy simulated, labelled) — both lossless, 2026-11-23
-- [ ] I5 per-head sweep on the 6-layer subset
+- [x] I5 per-head sweep on the 6-layer subset — 24/24 (q3 Colab + q4 Kaggle), 2026-11-30; H2 under-powered on the registered rule, floor effect (Q17)
 - [x] I6 ARC-Challenge control at 200 problems — 2026-11-23
 - [x] I8 energy repeats (3×) on the headline configs — spread 0.1 %, 2026-11-23
 - [x] First-divergence histogram per bit-width; within-stratum tertile plot — fig1, fig2, 2026-11-23
-- [ ] Per-head entropy-vs-drop scatter with ρ
+- [x] Per-head entropy-vs-drop scatter with ρ — fig3, ρ = −0.40, 2026-11-30
 - [x] Energy-per-correct-answer frontier (measured and simulated points marked) — draft: `analyze` fig4 + frontier_table.csv, 2026-11-23 (labels overlap and INT2 dominates the linear y-axis; needs short labels and a log axis before the paper)
 - [ ] Every run has a complete `EXPERIMENT_LOG.md` entry
 
