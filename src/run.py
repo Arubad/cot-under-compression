@@ -436,6 +436,28 @@ def cmd_analyze(args):
     analyze(args.results or results_root())
 
 
+def cmd_gate(args):
+    """Replication design §5.7: reference on the first N subset problems at the full token budget; go/no-go for a new model."""
+    from .harness.gate import gate_verdict
+    from .harness.generate import run_generation
+    from .interventions.sparsify import SparseConfig, apply_sparse
+
+    cfg = resolve(load_yaml(args.config), {})
+    g = cfg["generation"]
+    problems = _problems(cfg)[: int(args.n)]
+    tok, model = _load_model(cfg)
+    apply_sparse(model, SparseConfig(method="none"))
+    recs = run_generation(model, tok, problems, cfg["task"]["dataset"], int(g["max_new_tokens"]), int(g["batch_size"]), topk=int(g.get("topk", 16)), desc="gate")
+    v = gate_verdict(recs, int(g["max_new_tokens"]))
+    v.update({"model": cfg["model"]["name"], "max_new_tokens": int(g["max_new_tokens"]), "examples": [r["text"][-300:] for r in recs[:3]]})
+    with open(os.path.join(_cache_dir(), "gate.json"), "w") as f:
+        json.dump(v, f, indent=2)
+    print("GATE:", json.dumps({k: v[k] for k in ("model", "n", "accuracy", "nan_in_logprobs", "cap_frac", "runon_frac", "passed", "reasons")}, indent=2))
+    if not v["passed"]:
+        raise SystemExit(f"gate FAILED for {cfg['model']['name']}: {v['reasons']}; stop and report (no per-model harness patches)")
+    return v
+
+
 ANSWERDIV_EXPERIMENTS = ("I2_weight_sweep", "I3_kv_sweep", "I4_sparse_sweep", "I6_controls", "X1_tail8_gsm8k", "X1_tail8_arc")
 
 
@@ -539,6 +561,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, fn in (("sweep", cmd_sweep), ("perhead", cmd_perhead)):
         s = sub.add_parser(name); s.add_argument("--config", required=True); s.add_argument("--minimum", action="store_true"); s.add_argument("--skip-existing", action="store_true"); s.set_defaults(fn=fn)
     s = sub.add_parser("analyze"); s.add_argument("--results", default=None); s.set_defaults(fn=cmd_analyze)
+    s = sub.add_parser("gate"); s.add_argument("--config", required=True); s.add_argument("--n", type=int, default=30); s.set_defaults(fn=cmd_gate)
     s = sub.add_parser("answerdiv"); s.add_argument("--results", default=None); s.set_defaults(fn=cmd_answerdiv)
     s = sub.add_parser("latency"); s.add_argument("--config", required=True); s.set_defaults(fn=cmd_latency)
     s = sub.add_parser("headstats"); s.add_argument("--config", required=True); s.add_argument("--n", type=int, default=100); s.set_defaults(fn=cmd_headstats)
