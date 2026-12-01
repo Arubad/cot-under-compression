@@ -1,6 +1,8 @@
 # Cheaper tokens, worse thoughts? KV-cache quantisation, weight quantisation and sparse attention versus chain-of-thought accuracy, with a single-GPU cost model
 
-**Status:** Pre-registration v0.2 · Week 0 of 10 · Pre-registered 2026-10-13, amended 2026-10-18 before any run · Models: Qwen2.5-1.5B-Instruct (primary), Qwen2.5-3B-Instruct (secondary) · Uncertainty: 1,000-sample bootstrap over problems; seeds 0, 1, 2 for sampled self-consistency only
+**Status (2026-12-01):** Study complete at minimum scale; first full paper draft written. Pre-registered 2026-10-13, amended (A1–A10) with dated reasons · Models: Qwen2.5-1.5B-Instruct (primary), replicated on SmolLM2-1.7B-Instruct and OLMo-2-0425-1B-Instruct · ~26 free-tier T4 GPU-hours (Colab, Kaggle) · Uncertainty: 1,000-sample bootstrap over problems
+
+**Results at a glance.** H1 (KV damage cumulative with chain length) refuted; H2 (head entropy predicts sparsification damage) under-powered; H3 (mixed-configuration frontier, selector) refuted. What survived replication across three models: compression that leaves accuracy unchanged still changes 88–125 of 300 final answers; INT4-KV fragility is Qwen-specific (recent keys; GQA key sharing or key outliers); damage rankings flip between models; NF4 weights cost 1.15–1.51× the reference energy on a T4. Read: [`paper/main.pdf`](paper/main.pdf) (4-page workshop draft), [`paper/onepagers/`](paper/onepagers/) (one-page summaries for Sanchari Sen and Yogesh Simmhan), [`research/README.md`](research/README.md) (status board).
 
 | Document | What it is |
 |---|---|

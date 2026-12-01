@@ -1,0 +1,47 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=0.75in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,microtype,amssymb}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+\pagestyle{empty}
+\newcommand{\sect}[1]{\par\smallskip\textbf{#1}\quad}
+\begin{document}
+{\large\bfseries Energy per correct answer under compression: the frontier, the selector, and answer churn}\\[2pt]
+One-page summary for Prof.\ Sanchari Sen (CSA, IISc) \hfill Arush Badhe \textperiodcentered{} 1 December 2026
+
+\sect{Question.} Once the extra tokens a compressed model emits are counted, which compression minimises \emph{energy per correct answer} for chain-of-thought (CoT) reasoning? And can a cheap per-problem selector beat the best fixed configuration? Both were pre-registered (H3) with numeric pass/fail rules before any run.
+
+\sect{Setup.} Qwen2.5-1.5B-Instruct, GSM8K (300 problems), greedy CoT, one free-tier NVIDIA T4, fp32 reference. Arms: per-token INT8/4/2 KV-cache quantisation (64-token full-precision tail), NF4 weights (bitsandbytes), and 50\,\% attention sparsity (sink+window, top-$k$ heavy hitter). Weight-arm energy is \emph{measured} with the NVML hardware counter (3 repeats, spread 0.1\,\%). KV and sparse cells use fake quantisation, so their energy is \emph{modelled}: measured reference energy $\times$ a cost ratio from a fitted decode-step model $\alpha + \gamma B + \beta B t$. The primary reading prices saved KV bytes at weight-read bandwidth; the secondary prices them at the measured eager-attention cost.
+
+\smallskip
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Configuration & Accuracy & Tokens & J/problem & \textbf{J/correct (primary)} & J/correct (eager) \\
+\midrule
+Top-$k$ heavy hitter 50\,\% & 65.3\,\% & 0.99$\times$ & 218.6 & \textbf{334.6} (best) & 260.2 \\
+Sink+window 50\,\% & 64.7\,\% & 0.99$\times$ & 218.1 & 337.3 & 262.5 \\
+INT8 KV & 65.0\,\% & 1.00$\times$ & 219.4 & 337.6 & \textbf{232.0} (best) \\
+Reference (fp32), measured & 64.7\,\% & 1.00$\times$ & 224.4 & 347.0 & 347.0 \\
+INT4 KV & 52.3\,\% & 0.93$\times$ & 202.9 & 387.8 & 245.7 \\
+NF4 weights, measured & 59.0\,\% & 0.87$\times$ & 258.0 & 437.3 & 437.3 \\
+INT2 KV (most aggressive) & 9.7\,\% & 1.51$\times$ & 347.8 & 3598 & 2083 \\
+\bottomrule
+\end{tabular}
+\par\raggedright\normalsize
+
+\sect{Frontier.} On the registered (bandwidth) reading the frontier is \emph{flat}: the three lossless cells beat the reference by 2.7--3.6\,\% per correct answer, inside the $\pm$5-point accuracy CIs, because at GSM8K lengths the KV cache is only $\sim$6\,\% of the bytes a decode step moves. The most aggressive setting is the worst by far (INT2 KV: 1.51$\times$ the tokens, 10$\times$ the energy per correct answer), so ``best $\neq$ most aggressive'' holds. NF4 is a loss on this GPU: +15\,\% energy per problem and $-$5.7 points, even though it emits 13\,\% fewer tokens. Priced at eager-attention cost, INT8 KV saves 33\,\%, but that saving belongs to the unfused, \texttt{repeat\_kv}-heavy attention kernel, not to KV compression.
+
+\sect{Selector.} 5-fold cross-validated, cheap pre-generation features (question length, number count, first-token entropy): 65.0\,\% at 223.9\,J/problem, choosing the reference on 80\,\% of problems. The best fixed configuration at equal or lower energy reaches 65.3\,\% at 218.6\,J. \textbf{Gain $-$0.33 points: H3 refuted} by its registered rule. The oracle (pick whichever configuration was right) reaches 80.7\,\% at 174.0\,J, so the headroom is real but not predictable from the question.
+
+\sect{Why the oracle is unreachable: answer churn.} The headroom is mostly trajectory luck, not difficulty. Compression that leaves accuracy unchanged still rewrites many final answers: across Qwen2.5-1.5B, SmolLM2-1.7B and OLMo-2-1B, 50\,\% sink+window attention changes 88--125 of 300 answers while net accuracy moves 0--7 points (on OLMo-2: 41 right$\to$wrong, 20 wrong$\to$right). Accuracy deltas therefore hide most of the behavioural change, and a selector that sees only the question cannot know which perturbation will land.
+
+\sect{Rankings do not transfer.} INT4 KV costs Qwen 12.3 points but is lossless on both MHA models; sink+window is free on Qwen but costs OLMo-2 7.0 points; NF4 costs SmolLM2 5.0 and OLMo-2 nothing. NF4 cost more energy than the reference on all three models (1.15--1.51$\times$). A selector or recommendation calibrated on one model picks the wrong method on another.
+
+\sect{What I would do next.} (1) A selector that sees the generation (short-draft agreement), the only version with a chance at the oracle gap. (2) Report changed answers next to accuracy in compression benchmarks. (3) Measure the eager-vs-bandwidth question on real low-bit KV kernels, where the energy modelling meets hardware.
+
+\vfill\footnotesize
+Pre-registration, run log, code and per-cell results: \texttt{cot-under-compression} repository (\texttt{PREREGISTRATION.md}, \texttt{research/experiments/I7\_frontier\_selector.md}, \texttt{X2\_replication.md}); 4-page workshop draft in \texttt{paper/}. All runs on free-tier Colab and Kaggle T4s ($\sim$26 GPU-hours). Single runs per cell; 300 problems; 95\,\% bootstrap CIs.
+\end{document}

@@ -44,11 +44,11 @@ Ten weeks, one project at a time, minimum-viable version first. Tick boxes as yo
 - [ ] Every run has a complete `EXPERIMENT_LOG.md` entry
 
 ## Milestone 4 — Weeks 8–10: selector, analysis and write-up
-- [ ] Difficulty-aware per-problem selector (cheap signals: first-token entropy, short-draft agreement); oracle vs learned selector table
-- [ ] H1, H2, H3 each marked confirmed / refuted / under-powered against the pre-registered thresholds
-- [ ] Negative-results section drafted
-- [ ] 4-page workshop paper in `paper/` — first full draft 2026-12-01 (`paper/main.pdf`; pre-submission checklist in `paper/README.md`)
-- [ ] One-page summary for Sanchari Sen (frontier and selector); one for Yogesh Simmhan (latency model, measured-vs-simulated energy)
+- [x] Difficulty-aware per-problem selector (cheap signals: first-token entropy, short-draft agreement); oracle vs learned selector table — pre-generation signals only (draft agreement is full-version); learned −0.33 pt vs oracle +15.4 pt, `I7_frontier_selector.md`, 2026-11-23
+- [x] H1, H2, H3 each marked confirmed / refuted / under-powered against the pre-registered thresholds — H1 refuted, H2 under-powered, H3 refuted (D-009 for reporting)
+- [x] Negative-results section drafted — paper §3 (registered results) and §7
+- [x] 4-page workshop paper in `paper/` — first full draft 2026-12-01, citations verified (`paper/main.pdf`; venue choice and the rest of the pre-submission checklist in `paper/README.md`)
+- [x] One-page summary for Sanchari Sen (frontier and selector); one for Yogesh Simmhan (latency model, measured-vs-simulated energy) — `paper/onepagers/{sen,simmhan}.pdf`, 2026-12-01
 - [ ] `python -m src.reproduce --figure frontier` works from cached logs
 - [ ] Decide whether the full version (full GSM8K, 3B, all KV schemes, self-consistency) is worth ~80 more GPU-hours
 

@@ -1,0 +1,46 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=0.75in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,microtype,amssymb}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+\pagestyle{empty}
+\newcommand{\sect}[1]{\par\smallskip\textbf{#1}\quad}
+\begin{document}
+{\large\bfseries A decode-step cost model, a roofline check and measured-versus-modelled energy for compressed chain-of-thought on a T4}\\[2pt]
+One-page summary for Prof.\ Yogesh Simmhan (CDS, IISc) \hfill Arush Badhe \textperiodcentered{} 1 December 2026
+
+\sect{Context.} A pre-registered study of how KV-cache quantisation, NF4 weights and attention sparsity change chain-of-thought (CoT) reasoning on GSM8K (300 problems, greedy) using Qwen2.5-1.5B-Instruct, replicated on SmolLM2-1.7B and OLMo-2-1B, all on free-tier NVIDIA T4s (sm75, 320\,GB/s, 70\,W cap) with fp32 reference weights and KV. The measurement style follows Arya and Simmhan (PAISE 2025). This page covers the systems side: what a decode step costs, where the roofline is wrong, and which energy numbers are measured.
+
+\sect{Energy measurement.} The NVML hardware energy counter is used throughout. Three repeats per headline cell spread by 0.1\,\%, with bit-identical accuracy. Within a run, the counter and a 10\,Hz power-polled integral agree to 0.02--0.2\,\%. An earlier polled figure from a different session was 26\,\% higher than the counter median (283 vs 224.4\,J/problem), so that difference is not the integration method. We report only counter energy. Decoding sits at 66--68\,W against the 70\,W cap.
+
+\sect{Decode-step model.} Fitted per model with a micro-benchmark over $B \in \{1,4,8,16\}$, $t \in [256, 8192]$ on a random-filled cache: $\mathrm{step} = \alpha + \gamma B + \beta B t$.
+
+\smallskip
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+ & Qwen2.5-1.5B (GQA 6:1, 28 layers) & OLMo-2-1B (MHA, 16 layers) \\
+\midrule
+$\alpha$ / $\gamma$ / $\beta$ & 36.3\,ms / 0.42\,ms / 4.79\,$\mu$s & 25.4\,ms / 0.74\,ms / 3.35\,$\mu$s \\
+$r^2$ (max.\ relative residual), points & 0.995 (18\,\%), 19 & 0.996 (10\,\%), 17 \\
+Effective weight bandwidth $W/\alpha$ & 170\,GB/s (53\,\% of peak) & 234\,GB/s (73\,\%) \\
+Effective KV bandwidth, nominal bytes & 12.0\,GB/s & 78.2\,GB/s \\
+\quad per byte eager attention materialises & 71.9\,GB/s (\texttt{repeat\_kv} $\times$6) & 78.2\,GB/s \\
+KV share of step time / of bytes ($B{=}8$, $t{=}900$) & 47\,\% / 6.3\,\% & 43\,\% / 24\,\% \\
+\bottomrule
+\end{tabular}
+\par\raggedright\normalsize
+
+\sect{Where the byte roofline is wrong (1): attention.} By bytes, the KV cache is a minor term at GSM8K lengths (6\,\% for Qwen at $B{=}8$), so the pre-registered prediction was that it costs $<$10\,\% of step time. Measured, it is 47\,\%. Per nominal byte Qwen's KV streams 14$\times$ slower than its weights, but per byte that eager attention actually materialises the two models agree (72 vs 78\,GB/s). The penalty is almost entirely \texttt{repeat\_kv} copying each of Qwen's 2 KV heads to 6 query heads; the remaining $\sim$3$\times$ gap to the weight read is the unfused decode-attention kernels. This is why we price modelled KV savings at weight bandwidth (primary): at eager cost INT8 KV ``saves'' 33\,\% of energy per correct answer, but a fused GQA decoding kernel would remove most of that cost without any quantisation.
+
+\sect{Where the byte roofline is wrong (2): NF4 weights.} NF4 cuts weight bytes 3.7$\times$ (6.17$\to$1.65\,GB; the unquantised tied embedding is then over half the bytes), so the roofline promises a large speed-up. Measured on Qwen: 31.1 vs 40.8 tokens/s and +32\,\% energy per generated token, giving +15\,\% energy per problem despite 13\,\% fewer tokens. The ratio is 1.16 on SmolLM2 and 1.51 on OLMo-2. bitsandbytes NF4 with fp32 compute on sm75 behaves as dequantisation-bound, consistent with the finding that quantisation can slow small LLMs on edge accelerators; we did not profile the kernels.
+
+\sect{Measured versus modelled.} Measured: the reference and NF4 on all three models. Modelled: every KV and sparse cell, because fake quantisation runs no low-bit kernel. Their cost ratios come from the step model, e.g.\ INT4 KV at 0.90 (Qwen) and 0.89 (OLMo-2) of reference energy on the primary reading. The modelled arm is therefore unvalidated, and the two pricings differ by 4--5$\times$ in exactly the KV term. SmolLM2's micro-benchmark ran out of memory at $B{=}4$, $t{=}8192$ (MHA, fp32 KV); the harness now skips such points, but SmolLM2 has no fit.
+
+\sect{Open systems questions.} (1) Replace fake quantisation with real INT8/INT4 KV and fused GQA decoding kernels and check the modelled ratios against measured energy. (2) Repeat on a Jetson Orin, where shared memory and power modes change both $\alpha$ and the dequantisation cost. (3) Separate per-layer launch overhead from bandwidth in $\alpha$ (Qwen's 28 layers vs OLMo-2's 16 may explain the 53 vs 73\,\% weight efficiency; untested).
+
+\vfill\footnotesize
+Details: \texttt{research/experiments/DIAG\_latency\_kv.md} (\S A, \S C), \texttt{I6\_I8\_controls\_energy.md}, \texttt{research/theory/03\_cost\_model\_H3.md} in the \texttt{cot-under-compression} repository; 4-page workshop draft in \texttt{paper/}. Each fit and each cell is a single run; $\sim$26 free-tier GPU-hours in total.
+\end{document}

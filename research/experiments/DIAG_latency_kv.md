@@ -90,3 +90,20 @@ As configured, the minimum-version I3 cell (INT4 per-token, no tail) will produc
 - (c) Keep the pre-registered design and report the collapse as a finding, adding INT4 + tail as a secondary cell.
 
 Whatever is chosen, matching the tail across schemes fixes the Q10 confound.
+
+---
+
+## C. Cross-model check of the step model (added 2026-12-01, post hoc)
+
+Same micro-benchmark (`latency` subcommand, fp32 weights and KV, eager attention) on Kaggle T4s: Qwen in q5 (`results/archive/q5_kaggle/.../latency_model.json`, 19 points) and OLMo-2 in r2 (`r2_kaggle/.../results_olmo2/cache/latency_model.json`, 17 points). SmolLM2's run (r1b) died on CUDA OOM at B = 4, t = 8192 before `run_bench` skipped such points, so it has no fit. Not a registered test; derived arithmetic on the two fits.
+
+| | Qwen2.5-1.5B (GQA 6:1, 28 layers) | OLMo-2-1B (MHA, 16 layers) |
+|---|---|---|
+| α / γ / β | 36.3 ms / 0.42 ms / 4.79 µs | 25.4 ms / 0.74 ms / 3.35 µs |
+| r², max rel. residual | 0.995, 18 % | 0.996, 10 % |
+| Effective weight BW (W / α) | 170 GB/s (53 % of 320) | 234 GB/s (73 %) |
+| Effective KV BW, nominal bytes (kv bytes per token / β) | 12.0 GB/s | 78.2 GB/s |
+| Effective KV BW, bytes eager attention materialises (`repeat_kv` ×6 for Qwen) | 71.9 GB/s | 78.2 GB/s |
+| At B = 8, t = 900: KV share of step time / of bytes moved | 47 % / 6.3 % | 43 % / 24 % |
+
+**Reading.** Per byte that eager attention actually materialises, the two models stream KV at nearly the same rate (72 vs 78 GB/s). Qwen's 14× per-byte penalty in §A is therefore almost entirely `repeat_kv` copying each of its 2 KV heads to 6 query heads, and the remaining ~3× gap to the weight read is the unfused attention kernels, common to both. This supports §A's attribution and the A8 choice of the bandwidth-priced reading as primary: a fused GQA decoding kernel would remove most of what the eager reading credits to KV quantisation. Qwen's lower weight-read efficiency (53 % vs 73 % with similar weight bytes) is consistent with per-layer overhead (28 vs 16 layers), but that is untested. Both fits are single runs.
