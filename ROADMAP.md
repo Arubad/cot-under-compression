@@ -53,6 +53,7 @@ Ten weeks, one project at a time, minimum-viable version first. Tick boxes as yo
 - [ ] Decide whether the full version (full GSM8K, 3B, all KV schemes, self-consistency) is worth ~80 more GPU-hours
 
 ## Stretch (only after Milestone 4)
+- [x] X2: core-cell replication on SmolLM2-1.7B and OLMo-2-1B (2026-12-01; `research/experiments/X2_replication.md`)
 - [ ] Qwen2.5-3B replication of headline cells
 - [ ] I7 self-consistency at equal energy
 - [ ] Per-channel vs per-token KV comparison; INT2 KV

@@ -201,3 +201,13 @@ _(real entries start below)_
 - **Latency failed**: CUDA OOM at B=4, t=8192 (random fp32 MHA cache ≈ 12.9 GB + 6.8 GB fp32 weights). The sweep ran without `latency_model.json`, so SmolLM2's simulated (KV, sparse) energy ratios are NaN. Fix: `run_bench` now skips points that do not fit (`tests/test_latency_bench.py::test_run_bench_skips_points_that_do_not_fit`). SmolLM2's simulated energy is deferred; no prediction uses it.
 - Scoring against X2 P1–P9: see `research/experiments/X2_replication.md` (filled in after OLMo-2).
 - Artefacts: `results/archive/r1b_kaggle/`; `answer_divergence.csv` under `cot/results_smollm2/figures/`.
+
+## 2026-12-01 — r2 (X2, OLMo-2-1B) on Kaggle + three-model replication analysis
+- Code `91501a6` (latency OOM skip); kernel `arushb/cot-r2-olmo2`, dataset `arushb/cot-r2-inputs`, `RESULTS_ROOT=results_olmo2`, batch 8, pinned stack. Pushed 08:15 UTC, complete ≤ 11:03 UTC.
+- Queue: gate rc 0 (300 s); baseline rc 0 (1 801 s); latency rc 0 (301 s; skipped B=8 t=8192 and B=16 t=4096, r² 0.996); sweep rc 0 (4 815 s).
+- **Gate PASS** 66.7 % (cap 6.7 %, run-on 0 %). **Control PASS** (0/0 mismatches, max |Δlogprob| 0.0). `reference_model.txt` = allenai/OLMo-2-0425-1B-Instruct.
+- **Reference 66.0 %.** INT8 KV 65.7 % (gap 0.3); **INT4 KV 68.0 % (gap −2.0 [−5.3, 1.3], KM 62)**; NF4 66.3 % (gap −0.3, KM 8; energy 304 / 201 J = 1.51); **sink + window 50 % 59.0 % (gap 7.0 [2.0, 12.0]; 117 changed, 41 harmful / 20 helpful)**.
+- Analysis: `answerdiv` per root; `python -m src.run replication` over Qwen (q5), SmolLM2 (r1b), OLMo-2 (r2) → `results/archive/analysis_replication/` (12-row CSV, fig_replication.png).
+- **Against the frozen predictions:** SmolLM2 7/8, OLMo-2 5/8. P6 ✅ (OLMo-2 INT4 relative gap −0.03, excess conversion −0.10); P3 ❌ on OLMo-2 only (net loss under sink + window); P4 ❌ both (conversion 0.41–0.53); P9 ❌ on OLMo-2 (NF4 lossless). Neither "counts against" condition fired.
+- Readings (exploratory): answer churn ≫ net change in 3/3 models; INT4-KV fragility is Qwen-specific (both 1:1 models lossless, OLMo-2 at the same head_dim); damage rankings flip across models; NF4 costs 1.15–1.51× energy in all three. Details: `research/experiments/X2_replication.md` §4–6.
+- Artefacts: `results/archive/r2_kaggle/`.

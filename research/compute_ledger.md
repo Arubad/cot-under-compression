@@ -24,3 +24,4 @@ Budget: minimum version ~18 T4-hours, full version ~100 (README §5). Wall-clock
 | 2026-12-01 | q5 (Kaggle: control, X1 GSM8K + ARC tail 8) | Kaggle | T4 ×2 (1 used) | 0.8 | 20.25 | commit `62d3c3c`; 02:49–03:36 UTC; control 0.25 h, GSM8K cell 0.33 h, ARC cell 0.08 h |
 | 2026-12-01 | r1 attempt 1 (X2 SmolLM2: gate, baseline OOM) | Kaggle | T4 ×2 (1 used) | 0.45 | 20.7 | commit `f8af287`; 04:31–04:57 UTC; gate passed, baseline OOM at batch 8 |
 | 2026-12-01 | r1b (X2 SmolLM2: gate, baseline, latency OOM, 4 cells) | Kaggle | T4 ×2 (1 used) | 2.65 | 23.35 | commit `91eded9`; 05:00–07:38 UTC; gate 0.08 h, baseline 0.67 h, latency 0.08 h (OOM), sweep 1.75 h |
+| 2026-12-01 | r2 (X2 OLMo-2: gate, baseline, latency, 4 cells) | Kaggle | T4 ×2 (1 used) | 2.4 | 25.75 | commit `91501a6`; 08:15–≤11:03 UTC; queue 2.0 h + setup |
