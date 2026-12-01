@@ -22,3 +22,4 @@ Budget: minimum version ~18 T4-hours, full version ~100 (README §5). Wall-clock
 | 2026-11-30 | q4 (attempt 4) | Colab | T4 | ≤0.35 | 12.55 | 12:08–≤12:31 UTC; reclaimed during the control gate again; halted for the day |
 | 2026-11-30 | q4 (Kaggle: control, I5 20/24) | Kaggle | T4 ×2 (1 used) | 6.9 | 19.45 | commit `1686197`; 16:21–23:12 UTC; control 0.25 h, perhead 6.4 h; minimum version budget (~18 h) now exceeded by ~1.5 h, mostly the reclaimed Colab attempts |
 | 2026-12-01 | q5 (Kaggle: control, X1 GSM8K + ARC tail 8) | Kaggle | T4 ×2 (1 used) | 0.8 | 20.25 | commit `62d3c3c`; 02:49–03:36 UTC; control 0.25 h, GSM8K cell 0.33 h, ARC cell 0.08 h |
+| 2026-12-01 | r1 attempt 1 (X2 SmolLM2: gate, baseline OOM) | Kaggle | T4 ×2 (1 used) | 0.45 | 20.7 | commit `f8af287`; 04:31–04:57 UTC; gate passed, baseline OOM at batch 8 |

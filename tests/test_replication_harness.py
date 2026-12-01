@@ -74,13 +74,15 @@ MODELS = {
     "smollm2": ("configs/models/smollm2_1p7b.yaml", "configs/replication_smollm2.yaml", SMOL, 24, 32),
     "olmo2": ("configs/models/olmo2_1b.yaml", "configs/replication_olmo2.yaml", OLMO, 16, 16),
 }
+# SmolLM2 OOMs at batch 8 in the custom attention path (r1, 2026-12-01: 32 heads, MHA KV); plan Task 7 recovery
+BATCH = {SMOL: 4, OLMO: 8}
 CELL_DIRS = ["kv_bits8", "kv_bits4", "weight_bits4", "sparsifiersink_window_keep_frac0p5"]
 
 
 def _frozen(c, name, n_layers, n_heads):
     assert c["model"]["name"] == name and c["model"]["n_layers"] == n_layers and c["model"]["n_heads"] == n_heads
     assert c["model"]["dtype"] == "float32" and c["model"]["attn_implementation"] == "eager"
-    assert c["generation"]["max_new_tokens"] == 512 and c["generation"]["batch_size"] == 8 and c["generation"]["topk"] == 16
+    assert c["generation"]["max_new_tokens"] == 512 and c["generation"]["batch_size"] == BATCH[name] and c["generation"]["topk"] == 16
     assert c["task"]["dataset"] == "gsm8k" and c["task"]["subset"] == "configs/gsm8k_300_stratified.json"
     i = c["intervention"]
     assert i["kv_scheme"] == "per_token" and i["kv_residual_tokens"] == 64 and i["weight_compute_dtype"] == "float32" and i["sparse_sink_tokens"] == 4

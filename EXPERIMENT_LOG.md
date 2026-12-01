@@ -185,3 +185,9 @@ _(real entries start below)_
 - New command `python -m src.run answerdiv` (A10 / Q15; tests `tests/test_answer_divergence.py`): answer-level divergence for every deployment cell. Under mild compression, ~30 % of divergences change the answer; sink + window changes 88/300 answers at 0.0 pt net. CSVs: `results/archive/analysis_2026-11-30/answer_divergence.csv`, `results/archive/analysis_2026-12-01/answer_divergence.csv` (with X1).
 - Artefacts: `results/archive/q5_kaggle/` (`q5_results.tgz` is now the canonical archive).
 - Next change: multi-model replication (design `docs/superpowers/specs/2026-12-01-multimodel-replication-design.md`, awaiting PI approval).
+
+## 2026-12-01 — r1 (X2, SmolLM2-1.7B) attempt 1 on Kaggle: gate passed, baseline OOM
+- Code `f8af287`; kernel `arushb/cot-r1-smollm2` built by `tools/kaggle/make_kernel.py`; `RESULTS_ROOT=results_smollm2`. Pushed 04:31 UTC, complete 04:57 UTC. (A stale Kaggle login first blocked the upload; fixed with `kaggle auth login --force`.)
+- **Gate PASS** (30 problems, 512 tokens, batch 8): accuracy 46.7 %, no NaN, cap 0 %, run-on 0 %.
+- **Baseline FAILED**: CUDA OOM (14.53 GiB in use) in `sparse_attention_forward` during the control's third pass (custom attention at keep 1.0). SmolLM2 has 32 heads and MHA KV (vs Qwen's 12 heads, 2 KV heads); the gate does not exercise the custom path. The queue stopped at the gate rule; no cells ran.
+- Fix (plan Task 7 recovery): `batch_size: 4` in both SmolLM2 configs. OLMo-2 stays at 8 (16 heads; estimated ~10 GB peak, close to Qwen's 8–9 GB).
