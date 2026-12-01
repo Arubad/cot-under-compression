@@ -488,6 +488,14 @@ def cmd_answerdiv(args):
     print(df[cols].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
 
+def cmd_replication(args):
+    """X2: cross-model table + figure from one results root per model (--root LABEL=PATH, repeatable)."""
+    from .analysis.replication import write_replication
+
+    roots = dict(r.split("=", 1) for r in args.root)
+    print("wrote", write_replication(roots, args.out))
+
+
 def cmd_latency(args):
     """Decode-latency micro-benchmark -> results/cache/latency_model.json (cost model for simulated cells)."""
     from .harness.latency_bench import run_bench
@@ -561,6 +569,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, fn in (("sweep", cmd_sweep), ("perhead", cmd_perhead)):
         s = sub.add_parser(name); s.add_argument("--config", required=True); s.add_argument("--minimum", action="store_true"); s.add_argument("--skip-existing", action="store_true"); s.set_defaults(fn=fn)
     s = sub.add_parser("analyze"); s.add_argument("--results", default=None); s.set_defaults(fn=cmd_analyze)
+    s = sub.add_parser("replication"); s.add_argument("--root", action="append", required=True); s.add_argument("--out", required=True); s.set_defaults(fn=cmd_replication)
     s = sub.add_parser("gate"); s.add_argument("--config", required=True); s.add_argument("--n", type=int, default=30); s.set_defaults(fn=cmd_gate)
     s = sub.add_parser("answerdiv"); s.add_argument("--results", default=None); s.set_defaults(fn=cmd_answerdiv)
     s = sub.add_parser("latency"); s.add_argument("--config", required=True); s.set_defaults(fn=cmd_latency)
