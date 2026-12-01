@@ -45,6 +45,18 @@ def load_fp16_records(task: str) -> List[Dict]:
     return pd.read_parquet(p).to_dict("records")
 
 
+def check_reference_model(cache_dir: str, model_name: str) -> None:
+    """Refuse to score a cell against another model's reference cache (replication design, anti-goal 4).
+    A cache without reference_model.txt predates the file (Qwen's) and is accepted."""
+    p = os.path.join(cache_dir, "reference_model.txt")
+    if not os.path.exists(p):
+        return
+    with open(p) as f:
+        ref = f.read().strip()
+    if ref != model_name:
+        raise RuntimeError(f"reference cache in {cache_dir} was built by {ref}, but this cell runs {model_name}; set RESULTS_ROOT per model")
+
+
 def _problems(cfg: Dict):
     from .harness.data import load_task
 
@@ -191,6 +203,7 @@ def run_cell(cfg: Dict, skip_existing: bool = False) -> Optional[Dict]:
     if skip_existing and os.path.exists(os.path.join(d, "metrics.json")):
         print("skip existing", d)
         return None
+    check_reference_model(_cache_dir(), cfg["model"]["name"])
     seed_everything(int(cfg.get("seed", 0)))
     meta = start_entry(cfg, d, _expected(cfg))
     task = cfg["task"]["dataset"]
@@ -295,29 +308,36 @@ def cmd_baseline(args):
     d = run_dir(cfg)
     meta = start_entry(cfg, d, _expected(cfg))
 
-    # FP16 greedy cache with head statistics recorded in the same pass
-    apply_sparse(model, SparseConfig(method="none", record_entropy=True))
+    # FP16 greedy cache, with head statistics recorded in the same pass unless --no-head-stats (clean energy run)
+    head_stats = not getattr(args, "no_head_stats", False)
+    apply_sparse(model, SparseConfig(method="none", record_entropy=head_stats))
     with PowerMeter(poll_hz=float(cfg["cost"]["poll_hz"]), fallback_w_active=float(cfg["cost"].get("fallback_w_active", 70.0))) as pm:
         fp16 = run_generation(model, tok, problems, task, int(g["max_new_tokens"]), int(g["batch_size"]), topk=int(g.get("topk", 16)), desc="I1 reference greedy")
     from .interventions import sparsify as _sp
 
-    stats = stats_frame(_sp.SPARSE.summary())
+    stats = stats_frame(_sp.SPARSE.summary()) if head_stats else pd.DataFrame()
     apply_sparse(model, SparseConfig(method="none"))
-    stats.to_csv(os.path.join(_cache_dir(), "head_stats.csv"), index=False)
+    if head_stats:
+        stats.to_csv(os.path.join(_cache_dir(), "head_stats.csv"), index=False)
     pd.DataFrame(fp16).to_parquet(_fp16_path(task), index=False)
+    with open(os.path.join(_cache_dir(), "reference_model.txt"), "w") as f:
+        f.write(cfg["model"]["name"] + "\n")
     pw = pm.summary()
     lm = _fit_latency_model(fp16, model, cfg, pw["mean_w"] if np.isfinite(pw["mean_w"]) else float(cfg["cost"].get("fallback_w_active", 70.0)))
 
     # difficulty labels (pass@k) and cheap features
-    dl = cfg["baseline"].get("difficulty", {})
-    diff = pass_at_k_labels(model, tok, problems, task, k=int(dl.get("k", 4)), temperature=float(dl.get("temperature", 0.7)), max_new_tokens=int(g["max_new_tokens"]), batch_size=int(g["batch_size"]), seed=int(cfg.get("seed", 0)))
-    feats = cheap_features(problems, fp16, tok)
-    diff.merge(feats, on="id").to_parquet(os.path.join(_cache_dir(), f"difficulty_{task}.parquet"), index=False)
+    difficulty_counts = {}
+    if not getattr(args, "no_difficulty", False):
+        dl = cfg["baseline"].get("difficulty", {})
+        diff = pass_at_k_labels(model, tok, problems, task, k=int(dl.get("k", 4)), temperature=float(dl.get("temperature", 0.7)), max_new_tokens=int(g["max_new_tokens"]), batch_size=int(g["batch_size"]), seed=int(cfg.get("seed", 0)))
+        feats = cheap_features(problems, fp16, tok)
+        diff.merge(feats, on="id").to_parquet(os.path.join(_cache_dir(), f"difficulty_{task}.parquet"), index=False)
+        difficulty_counts = diff["stratum"].value_counts().to_dict()
 
     pmeta = _meta_frame(cfg, problems)
     acc = accuracy_table(fp16, pmeta, None, n_boot=int(cfg["metrics"]["bootstrap_resamples"]))
     cost = {"energy_j_per_problem": pw["energy_j"] / len(fp16), "wall_s": pw["wall_s"], "tokens_per_s": sum(r["n_gen"] for r in fp16) / max(1e-9, pw["wall_s"]), "mean_w": pw["mean_w"], "energy_source": pw["energy_source"], "simulated": False}
-    metrics = {"accuracy": acc, "cost": cost, "latency_model": lm, "difficulty_counts": diff["stratum"].value_counts().to_dict(), "n_heads_recorded": int(len(stats)), "acc_mean": acc["accuracy"]["mean"], "energy_j_per_problem": cost["energy_j_per_problem"]}
+    metrics = {"accuracy": acc, "cost": cost, "latency_model": lm, "difficulty_counts": difficulty_counts, "n_heads_recorded": int(len(stats)), "acc_mean": acc["accuracy"]["mean"], "energy_j_per_problem": cost["energy_j_per_problem"]}
     meta["cell_name"] = "fp16"
     finish_entry(meta, metrics)
     print(json.dumps({k: v for k, v in metrics.items() if not isinstance(v, dict)}, indent=2))
@@ -507,13 +527,14 @@ def cmd_smoke(args):
     run_smoke(args.model)
 
 
-def main(argv=None):
-    hf_cache_dir()
-    import_previous_results()
+def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("make_subset", cmd_make_subset), ("baseline", cmd_baseline), ("control", cmd_control)):
         s = sub.add_parser(name); s.add_argument("--config", required=True); s.set_defaults(fn=fn)
+        if name == "baseline":
+            s.add_argument("--no-difficulty", action="store_true", help="skip pass@k difficulty labels (replication runs)")
+            s.add_argument("--no-head-stats", action="store_true", help="skip head-statistic recording: a clean energy run")
     s = sub.add_parser("frontier"); s.add_argument("--config", required=True); s.add_argument("--skip-existing", action="store_true"); s.add_argument("--selector-only", action="store_true"); s.set_defaults(fn=cmd_frontier)
     for name, fn in (("sweep", cmd_sweep), ("perhead", cmd_perhead)):
         s = sub.add_parser(name); s.add_argument("--config", required=True); s.add_argument("--minimum", action="store_true"); s.add_argument("--skip-existing", action="store_true"); s.set_defaults(fn=fn)
@@ -522,7 +543,13 @@ def main(argv=None):
     s = sub.add_parser("latency"); s.add_argument("--config", required=True); s.set_defaults(fn=cmd_latency)
     s = sub.add_parser("headstats"); s.add_argument("--config", required=True); s.add_argument("--n", type=int, default=100); s.set_defaults(fn=cmd_headstats)
     s = sub.add_parser("smoke"); s.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct"); s.set_defaults(fn=cmd_smoke)
-    args = p.parse_args(argv)
+    return p
+
+
+def main(argv=None):
+    hf_cache_dir()
+    import_previous_results()
+    args = build_parser().parse_args(argv)
     args.fn(args)
 
 
