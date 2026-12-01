@@ -62,3 +62,11 @@ Format: `## D-NNN — YYYY-MM-DD — title`, then *Decision / Alternatives / Rea
 - **Reason:** "one model only" is the main weakness of the workshop paper; MHA models also give a descriptive test of the key-sharing / key-outlier reading of DIAG B.
 - **Consequence:** energy is compared only within a model; SmolLM2's head_dim (64) confounds its INT4-KV contrast, so OLMo-2 vs Qwen is the clean pair; H1's within-stratum test stays Qwen-only (no difficulty labels for the new models).
 - **Amendment needed?** No: exploratory, outside H1–H3; predictions frozen in `research/experiments/X2_replication.md` before launch.
+
+
+## D-009 — 2026-12-01 — how the paper reports H1, the frontier and H2 (Q15–Q17)
+- **Decision (PI):** (Q15) H1 is reported on its registered first-divergence statistic (refuted). Answer-level divergence, P(answer changes | diverged) and harmful/helpful flips (A10), is a clearly labelled post-hoc secondary and carries the answer-churn finding. (Q16) The registered bandwidth-reference frontier verdict (flat: best −3.6 % energy per correct answer, inside the CIs) is the result. The eager reading (INT8 KV −33 %) is shown beside it as the cost on this unfused T4 implementation, with the cost-model caveat. The main figure is cross-model answer churn, not the frontier. (Q17) H2 is reported as **under-powered** (registered rule), plus one sentence: ρ(entropy, Δacc) is negative against a predicted ≥ +0.6, the secondary outcome shows no relation (ρ = 0.04), and the 50 % per-head perturbation sits at the accuracy floor.
+- **Alternatives:** registered statistics only (drops the strongest finding; hides the H2 sign reversal); headlining the eager 33 % (open to the inefficient-kernel objection).
+- **Reason:** keep every registered verdict intact and first, while reporting what the data show.
+- **Consequence:** the paper's structure: registered verdicts (H1–H3) → post-hoc answer churn on 3 models (X2) → the cross-model damage-ranking flip → measured NF4 energy.
+- **Amendment needed?** No (reporting choices; A10 already covers the secondary statistic).
