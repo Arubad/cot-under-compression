@@ -175,3 +175,13 @@ _(real entries start below)_
 - **Analysis** (local, `python -m src.run analyze` at `1686197` on the merged results): H1 refuted, **H2 under-powered** (registered rule, |ρ| between 0.3 and 0.6; sign opposite to the prediction — Q17), H3 refuted; frontier tables unchanged from 2026-11-23. Outputs: `results/archive/analysis_2026-11-30/` (incl. fig3_perhead_entropy.png).
 - Artefacts: `results/archive/q4_kaggle/` (`q4_results.tgz` is now the canonical archive; kernel log `cot-q4-i5-resume.log`; `logs/pip_freeze_kaggle.txt`, `logs/nvidia_smi_kaggle.txt`).
 - Next change: PI decisions Q15–Q17, then Milestone 4 (selector table, write-up).
+
+## 2026-12-01 — q5 on Kaggle: X1 tail ablation (exploratory) + answer-level divergence (A10)
+- Code: `62d3c3c` (configs `tail8_gsm8k.yaml`, `tail8_arc.yaml`; prediction frozen in `research/experiments/X1_tail_ablation.md` before launch). Kernel `arushb/cot-q5-x1-tail8`, dataset `arushb/cot-q5-inputs` (code + `q4_results.tgz`), same pinned stack as q4. Pushed 02:49 UTC, complete 03:36 UTC.
+- Queue: control rc 0 (900 s; PASS, 0/50 reference mismatches); `sweep tail8_gsm8k` rc 0 (1 201 s); `sweep tail8_arc` rc 0 (301 s).
+- **GSM8K INT4, tail 8:** 41.7 %, gap **23.0 pt** [17.7, 28.3] (tail 64: 12.3 pt); KM 7; 79 correct→wrong against 10 wrong→correct.
+- **ARC INT4, tail 8:** 75.5 %, gap **1.0 pt** [−3.0, 5.0]; divergence rate 45 % (tail 64: 22 %); conversion 0.21.
+- Verdict against the frozen prediction: GSM8K ✅; ARC: the exposure reading wins (gap ≤ 7.7 pt), and my recent-key expectation (≥ 5 pt) failed. Caveat: task type differs between ARC and GSM8K.
+- New command `python -m src.run answerdiv` (A10 / Q15; tests `tests/test_answer_divergence.py`): answer-level divergence for every deployment cell. Under mild compression, ~30 % of divergences change the answer; sink + window changes 88/300 answers at 0.0 pt net. CSVs: `results/archive/analysis_2026-11-30/answer_divergence.csv`, `results/archive/analysis_2026-12-01/answer_divergence.csv` (with X1).
+- Artefacts: `results/archive/q5_kaggle/` (`q5_results.tgz` is now the canonical archive).
+- Next change: multi-model replication (design `docs/superpowers/specs/2026-12-01-multimodel-replication-design.md`, awaiting PI approval).

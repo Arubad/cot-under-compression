@@ -416,6 +416,36 @@ def cmd_analyze(args):
     analyze(args.results or results_root())
 
 
+ANSWERDIV_EXPERIMENTS = ("I2_weight_sweep", "I3_kv_sweep", "I4_sparse_sweep", "I6_controls", "X1_tail8_gsm8k", "X1_tail8_arc")
+
+
+def cmd_answerdiv(args):
+    """Q15 / A10 (post hoc, secondary): answer-level divergence for every deployment cell, from cached generations.
+    No GPU. Writes <results>/figures/answer_divergence.csv."""
+    import glob
+
+    from .metrics.divergence import answer_level_divergence
+
+    root = args.results or results_root()
+    refs, rows = {}, []
+    for exp in ANSWERDIV_EXPERIMENTS:
+        task = "arc" if exp == "I6_controls" or "arc" in exp else "gsm8k"
+        for gpath in sorted(glob.glob(os.path.join(root, exp, "*", "generations.parquet"))):
+            cell = os.path.basename(os.path.dirname(gpath))
+            if cell in ("weight_bits16_kv_bits16", "single"):
+                continue  # the reference itself
+            if task not in refs:
+                refs[task] = pd.read_parquet(os.path.join(root, "cache", f"fp16_{task}.parquet")).to_dict("records")
+            out = answer_level_divergence(pd.read_parquet(gpath).to_dict("records"), refs[task], task=task)
+            rows.append({"experiment": exp, "cell": cell, "task": task, **{k: v for k, v in out.items() if not isinstance(v, dict)},
+                         **{f"{k}_{s}": v[s] for k, v in out.items() if isinstance(v, dict) for s in ("mean", "lo", "hi")}})
+    df = pd.DataFrame(rows)
+    os.makedirs(os.path.join(root, "figures"), exist_ok=True)
+    df.to_csv(os.path.join(root, "figures", "answer_divergence.csv"), index=False)
+    cols = ["experiment", "cell", "n", "divergence_rate", "conversion_rate_mean", "conversion_rate_lo", "conversion_rate_hi", "n_benign", "n_harmful", "n_helpful", "n_wrong_to_wrong", "median_tdiv_benign", "median_tdiv_answer_changed"]
+    print(df[cols].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+
+
 def cmd_latency(args):
     """Decode-latency micro-benchmark -> results/cache/latency_model.json (cost model for simulated cells)."""
     from .harness.latency_bench import run_bench
@@ -488,6 +518,7 @@ def main(argv=None):
     for name, fn in (("sweep", cmd_sweep), ("perhead", cmd_perhead)):
         s = sub.add_parser(name); s.add_argument("--config", required=True); s.add_argument("--minimum", action="store_true"); s.add_argument("--skip-existing", action="store_true"); s.set_defaults(fn=fn)
     s = sub.add_parser("analyze"); s.add_argument("--results", default=None); s.set_defaults(fn=cmd_analyze)
+    s = sub.add_parser("answerdiv"); s.add_argument("--results", default=None); s.set_defaults(fn=cmd_answerdiv)
     s = sub.add_parser("latency"); s.add_argument("--config", required=True); s.set_defaults(fn=cmd_latency)
     s = sub.add_parser("headstats"); s.add_argument("--config", required=True); s.add_argument("--n", type=int, default=100); s.set_defaults(fn=cmd_headstats)
     s = sub.add_parser("smoke"); s.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct"); s.set_defaults(fn=cmd_smoke)

@@ -49,6 +49,63 @@ def trajectory_divergence(rec: Dict, ref: Dict) -> Dict[str, float]:
     return {"first_divergence": fd, "first_divergence_or_len": n_shared if fd < 0 else fd, "mean_kl_before_divergence": float(np.mean(kls)) if kls else 0.0, "argmax_agreement": agree, "diverged": fd >= 0}
 
 
+def answer_level_divergence(records: List[Dict], ref_records: List[Dict], task: str = "gsm8k", n_boot: int = 2000) -> Dict:
+    """Q15 / amendment A10 (post hoc, secondary): does leaving the reference trajectory change the final answer?
+
+    Every problem whose greedy trajectory differs from the reference falls into one category:
+    *benign* (same final answer: a paraphrase), *harmful* (reference correct, config wrong),
+    *helpful* (reference wrong, config correct) or *wrong_to_wrong* (both wrong, different answers).
+    ``conversion_rate`` = P(answer changes | diverged); ``harmful_rate`` = P(correct -> wrong | diverged).
+    First-divergence medians are reported separately for benign and answer-changing divergences.
+    """
+    from ..common.stats import bootstrap_ci
+    from ..harness.prompting import is_correct
+
+    ref = {r["id"]: r for r in ref_records}
+    cats, tdiv = [], {"benign": [], "changed": []}
+    n = 0
+    for rec in records:
+        rr = ref.get(rec["id"])
+        if rr is None:
+            continue
+        n += 1
+        fd = first_divergence(list(rec["gen_tokens"]), list(rr["gen_tokens"]))
+        if fd < 0:
+            cats.append("identical")
+            continue
+        p, q = rec.get("pred"), rr.get("pred")
+        same = (p is None and q is None) or (p is not None and q is not None and is_correct(p, q, task))
+        if same:
+            cats.append("benign")
+            tdiv["benign"].append(fd)
+            continue
+        tdiv["changed"].append(fd)
+        if bool(rr["correct"]) and not bool(rec["correct"]):
+            cats.append("harmful")
+        elif not bool(rr["correct"]) and bool(rec["correct"]):
+            cats.append("helpful")
+        else:
+            cats.append("wrong_to_wrong")
+    div = [c for c in cats if c != "identical"]
+    changed = np.array([c != "benign" for c in div], dtype=float)
+    harmful = np.array([c == "harmful" for c in div], dtype=float)
+    count = {c: sum(1 for x in cats if x == c) for c in ("identical", "benign", "harmful", "helpful", "wrong_to_wrong")}
+    return {
+        "n": n,
+        "n_diverged": len(div),
+        "n_benign": count["benign"],
+        "n_harmful": count["harmful"],
+        "n_helpful": count["helpful"],
+        "n_wrong_to_wrong": count["wrong_to_wrong"],
+        "divergence_rate": len(div) / n if n else float("nan"),
+        "conversion_rate": bootstrap_ci(changed, n_boot=n_boot),
+        "harmful_rate": bootstrap_ci(harmful, n_boot=n_boot),
+        "net_accuracy_change": (count["helpful"] - count["harmful"]) / n if n else float("nan"),
+        "median_tdiv_benign": float(np.median(tdiv["benign"])) if tdiv["benign"] else float("nan"),
+        "median_tdiv_answer_changed": float(np.median(tdiv["changed"])) if tdiv["changed"] else float("nan"),
+    }
+
+
 # ---------------------------------------------------------------- censoring-aware statistics (amendment 2026-11-21, Q3)
 # A problem whose trajectory never leaves the reference is right-censored at its length: T_div > n.
 # Ignoring that (the v0.2 median of min(T_div, n)) biases the median low exactly for the mild
