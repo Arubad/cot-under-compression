@@ -21,10 +21,40 @@ def test_reference_model_guard_mismatch(tmp_path):
     assert OLMO in str(e.value) and SMOL in str(e.value)
 
 
-def test_reference_model_guard_match_and_missing(tmp_path):
-    check_reference_model(str(tmp_path), SMOL)  # no file (Qwen's cache predates it): no error
+QWEN = "Qwen/Qwen2.5-1.5B-Instruct"
+
+
+def test_reference_model_guard_match(tmp_path):
     (tmp_path / "reference_model.txt").write_text(SMOL)
     check_reference_model(str(tmp_path), SMOL)
+
+
+def test_reference_model_guard_missing_file_means_qwen(tmp_path):
+    """Final review, Important 1: a cache without reference_model.txt predates the file, so it is Qwen's.
+    A non-Qwen cell run with RESULTS_ROOT unset must stop, not score against Qwen's reference."""
+    (tmp_path / "fp16_gsm8k.parquet").write_bytes(b"")  # a legacy cache: reference present, no model file
+    check_reference_model(str(tmp_path), QWEN)
+    with pytest.raises(RuntimeError) as e:
+        check_reference_model(str(tmp_path), OLMO)
+    assert QWEN in str(e.value) and OLMO in str(e.value)
+
+
+def test_reference_model_guard_empty_cache(tmp_path):
+    """No reference built yet (first cell or a smoke run of another model): nothing to protect."""
+    check_reference_model(str(tmp_path), OLMO)
+
+
+def test_write_reference_records_the_model(tmp_path, monkeypatch):
+    """Every path that builds a reference cache (baseline, run_cell's first reference) records its model."""
+    import pandas as pd
+
+    from src.run import write_reference
+
+    monkeypatch.setenv("RESULTS_ROOT", str(tmp_path))
+    write_reference([{"id": "p0", "pred": "5", "correct": True}], "gsm8k", OLMO)
+    assert (tmp_path / "cache" / "reference_model.txt").read_text().strip() == OLMO
+    assert len(pd.read_parquet(tmp_path / "cache" / "fp16_gsm8k.parquet")) == 1
+    check_reference_model(str(tmp_path / "cache"), OLMO)
 
 
 # ---------------------------------------------------------------- Task 2: the 512-token gate run

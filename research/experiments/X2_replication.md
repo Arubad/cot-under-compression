@@ -48,7 +48,7 @@ Runs: r1b (SmolLM2, batch 4, code `91eded9`) and r2 (OLMo-2, batch 8, code `9150
 | NF4 / reference energy (measured) | 1.15 (repeat medians) | 1.16 (341 / 294 J) | 1.51 (304 / 201 J) |
 | Sink + window 50 % gap | 0.0 [−4.3, 4.3] | −2.0 [−6.7, 2.7] | **7.0 [2.0, 12.0]** |
 | Sink + window answers changed (harmful / helpful) | 88 | 125 (23 / 29) | 117 (41 / 20) |
-| Conversion: INT8 / sink + window | 0.30 / 0.33 | 0.53 [0.36, 0.69] / 0.48 [0.42, 0.54] | 0.49 [0.31, 0.66] / 0.41 [0.35, 0.47] |
+| Conversion: INT8 / sink + window | 0.30 / 0.32 | 0.53 [0.36, 0.69] / 0.48 [0.42, 0.54] | 0.49 [0.31, 0.66] / 0.41 [0.35, 0.47] |
 | Excess conversion (INT4 − sink + window) | 0.17 | 0.09 | −0.10 |
 | Simulated energy, INT4 KV (bandwidth model) | 0.90 | n/a (latency OOM) | 0.89 |
 
@@ -73,7 +73,7 @@ SmolLM2 7/8 applicable, OLMo-2 5/8. Neither "counts against" condition fired: OL
 2. **INT4-KV fragility is Qwen-specific among these three.** Both 1:1 models are lossless at INT4 (relative gap −0.03), and OLMo-2 has the same head_dim (128) as Qwen. So the SmolLM2 head_dim confound does not explain the contrast. What remains is that Qwen shares each key across 6 query heads, together with Qwen's known key outliers; OLMo-2's QK-norm also tames key outliers. Three models cannot separate sharing from outliers: this is evidence for "keys that are shared or outlier-heavy are the INT4 risk", not for either alone.
 3. **The conversion floor is not a constant.** P4 assumed ~0.3 from Qwen. The 1:1 models convert 0.41–0.53 of divergences under mild compression. The weakest model (SmolLM2) is highest, but OLMo-2 is as accurate as Qwen and still higher, so "weaker model → more fragile answers" does not explain all of it.
 4. **Damage rankings flip across models.** Qwen: INT4 KV ≫ NF4 > sink + window ≈ 0. OLMo-2: sink + window (7 pt) ≫ NF4 ≈ INT4 KV ≈ 0. SmolLM2: NF4 (5 pt) > the rest ≈ 0. A selector or recommendation calibrated on one model would pick the wrong method on another. This bears on H3's refutation: no single compression is safe across models.
-5. **NF4 never saves energy on the T4.** It costs 1.15–1.51× the fp32 reference energy in all three models (single runs for SmolLM2 and OLMo-2; never pooled across models). The overhead is largest on the smallest model, consistent with dequantisation-bound kernels on sm75.
+5. **NF4 never saves energy on the T4.** It costs 1.15–1.51× the fp32 reference energy in all three models (single runs for SmolLM2 and OLMo-2; never pooled across models). All three have 1.5–1.7 B parameters, so model size does not explain why OLMo-2's overhead is largest. Dequantisation-bound kernels on sm75 are a plausible but untested cause.
 
 Caveats: one seed per cell; reference accuracies differ (43–66 %); batch 4 for SmolLM2 against 8 elsewhere; no simulated energy for SmolLM2 (latency OOM, fixed afterwards in `run_bench`); three models are case studies, not a population.
 

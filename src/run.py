@@ -38,6 +38,14 @@ def _fp16_path(task: str) -> str:
     return os.path.join(_cache_dir(), f"fp16_{task}.parquet")
 
 
+def write_reference(records: List[Dict], task: str, model_name: str) -> None:
+    """Write a reference cache.  reference_model.txt goes first, so a crash between the two writes
+    cannot leave a reference parquet that the model guard would read as Qwen's."""
+    with open(os.path.join(_cache_dir(), "reference_model.txt"), "w") as f:
+        f.write(model_name + "\n")
+    pd.DataFrame(records).to_parquet(_fp16_path(task), index=False)
+
+
 def load_fp16_records(task: str) -> List[Dict]:
     p = _fp16_path(task)
     if not os.path.exists(p):
@@ -45,14 +53,22 @@ def load_fp16_records(task: str) -> List[Dict]:
     return pd.read_parquet(p).to_dict("records")
 
 
+LEGACY_REFERENCE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+
+
 def check_reference_model(cache_dir: str, model_name: str) -> None:
     """Refuse to score a cell against another model's reference cache (replication design, anti-goal 4).
-    A cache without reference_model.txt predates the file (Qwen's) and is accepted."""
+    A cache with a reference parquet but no reference_model.txt predates the file, so it was built by
+    Qwen2.5-1.5B.  A cache with neither has no reference yet and is accepted."""
+    import glob
+
     p = os.path.join(cache_dir, "reference_model.txt")
-    if not os.path.exists(p):
+    if not os.path.exists(p) and not glob.glob(os.path.join(cache_dir, "fp16_*.parquet")):
         return
-    with open(p) as f:
-        ref = f.read().strip()
+    ref = LEGACY_REFERENCE_MODEL
+    if os.path.exists(p):
+        with open(p) as f:
+            ref = f.read().strip()
     if ref != model_name:
         raise RuntimeError(f"reference cache in {cache_dir} was built by {ref}, but this cell runs {model_name}; set RESULTS_ROOT per model")
 
@@ -229,7 +245,7 @@ def run_cell(cfg: Dict, skip_existing: bool = False) -> Optional[Dict]:
         records = run_generation(model, tok, problems, task, int(g["max_new_tokens"]), int(g["batch_size"]), topk=int(g.get("topk", 16)), cache_factory=cache_factory, desc=cell_name(cfg.get("_cell", {})))
     apply_sparse(model, type(sp)(method="none"))
     if fp16 is None:
-        pd.DataFrame(records).to_parquet(_fp16_path(task), index=False)
+        write_reference(records, task, cfg["model"]["name"])
         fp16 = records
     acc = accuracy_table(records, pmeta, fp16, n_boot=int(cfg["metrics"]["bootstrap_resamples"]))
     div = divergence_summary(records, fp16)
@@ -319,9 +335,7 @@ def cmd_baseline(args):
     apply_sparse(model, SparseConfig(method="none"))
     if head_stats:
         stats.to_csv(os.path.join(_cache_dir(), "head_stats.csv"), index=False)
-    pd.DataFrame(fp16).to_parquet(_fp16_path(task), index=False)
-    with open(os.path.join(_cache_dir(), "reference_model.txt"), "w") as f:
-        f.write(cfg["model"]["name"] + "\n")
+    write_reference(fp16, task, cfg["model"]["name"])
     pw = pm.summary()
     lm = _fit_latency_model(fp16, model, cfg, pw["mean_w"] if np.isfinite(pw["mean_w"]) else float(cfg["cost"].get("fallback_w_active", 70.0)))
 
