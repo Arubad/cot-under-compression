@@ -1,0 +1,25 @@
+model,cell,helpful,harmful,changed
+"Qwen2.5-1.5B
+(GQA 6:1)",kv8,5,4,22
+"Qwen2.5-1.5B
+(GQA 6:1)",kv4,22,59,146
+"Qwen2.5-1.5B
+(GQA 6:1)",nf4,29,46,127
+"Qwen2.5-1.5B
+(GQA 6:1)",sw,22,22,88
+"SmolLM2-1.7B
+(MHA)",kv8,5,2,19
+"SmolLM2-1.7B
+(MHA)",kv4,29,25,133
+"SmolLM2-1.7B
+(MHA)",nf4,26,41,175
+"SmolLM2-1.7B
+(MHA)",sw,29,23,125
+"OLMo-2-1B
+(MHA, QK-norm)",kv8,1,2,17
+"OLMo-2-1B
+(MHA, QK-norm)",kv4,15,9,63
+"OLMo-2-1B
+(MHA, QK-norm)",nf4,26,25,102
+"OLMo-2-1B
+(MHA, QK-norm)",sw,20,41,117

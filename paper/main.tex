@@ -1,0 +1,125 @@
+\documentclass[10pt]{article}
+% Workshop draft. Plain article class sized like a 4-page single-column workshop paper;
+% move to the venue's style file (ES-FoMo / ENLSP / ICLR workshop) once the venue is chosen.
+\usepackage[letterpaper,textwidth=5.5in,textheight=9in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\setcitestyle{numbers,square}
+\setlength{\parskip}{2pt}
+\newcommand{\pt}{\,pt}
+
+\title{Accuracy Hides Answer Churn:\\ A Pre-Registered Study of Chain-of-Thought under\\ KV-Cache, Weight and Attention Compression on a T4}
+\author{Anonymous authors\\ \small Paper under double-blind review}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We measure how KV-cache quantisation, NF4 weight quantisation and sparse attention change chain-of-thought (CoT) reasoning on GSM8K. The study was pre-registered and runs entirely on free-tier NVIDIA T4 GPUs. On Qwen2.5-1.5B all three registered hypotheses fail: KV damage does not grow with reasoning length, attention entropy does not predict head-sparsification damage, and a difficulty-aware selector does not beat the best fixed configuration. Two post-hoc findings replicate on SmolLM2-1.7B and OLMo-2-1B. First, \emph{accuracy hides answer churn}: halving the attended context changes 88--125 of 300 final answers while net accuracy moves by 0--7 points. Second, \emph{the damage ranking of compression methods flips across models}: INT4 KV costs Qwen 12.3 points and the two MHA models nothing, while sink+window attention costs only OLMo-2 (7.0 points). NF4 weights raised measured energy per problem by 15--51\,\% in all three models.
+\end{abstract}
+
+\section{Introduction}
+Inference-efficiency methods are usually validated on perplexity or short-answer accuracy, yet CoT is where a cheap token might cost most. Recent work argues that KV-cache error builds up over long CoT~\citep{pmkvq2025,kvarn2026}, that low-bit models generate longer chains~\citep{lian2026inflates,lotfi2026longer}, and that quantisation can raise net energy~\citep{quanttrap2026}; benchmarks of quantised reasoning models report accuracy~\citep{liu2025quanthurts}. We ask, on hardware a student actually has (one T4), how the three compression families change \emph{which} answers a small instruct model gives, \emph{where} its chain first leaves the uncompressed one, and \emph{what each correct answer costs} in measured energy. Three hypotheses (H1--H3) were pre-registered before any sweep, with every amendment dated and made before the data it affects. Contributions:
+\begin{itemize}\itemsep0pt
+\item Registered negative results on Qwen2.5-1.5B~\citep{qwen25} for length-cumulative KV damage (H1), entropy-guided head sparsification (H2) and a difficulty-aware selector (H3) (\S\ref{sec:registered}).
+\item A post-hoc answer-level analysis, replicated on two further model families, showing that accuracy understates the behavioural change compression causes several-fold (\S\ref{sec:churn}).
+\item Evidence that INT4-KV fragility comes from recent keys and, among our models, only Qwen has it, so no compression ranking holds across models (\S\ref{sec:mechanism}); and measured energy showing that NF4 costs more than fp32 on the T4 (\S\ref{sec:energy}).
+\end{itemize}
+
+\section{Setup}\label{sec:setup}
+\textbf{Task and models.} GSM8K~\citep{cobbe2021gsm8k} test, a fixed 300-problem subset stratified by gold-solution length (tertile boundaries committed before the first sweep). The prompt is a fixed 8-shot CoT~\citep{wei2022cot}, with greedy decoding and at most 512 new tokens. The primary model is Qwen2.5-1.5B-Instruct (28 layers, GQA with 6 query heads per KV head~\citep{ainslie2023gqa}, head dim 128). The replication models are SmolLM2-1.7B-Instruct~\citep{smollm2} (MHA, head dim 64) and OLMo-2-0425-1B-Instruct~\citep{olmo2} (MHA, head dim 128, QK-norm). The reference runs in fp32, because fp16 produced NaN log-probabilities on the T4, which has no bf16.
+
+\textbf{Interventions.} \emph{Weights:} NF4 via bitsandbytes with fp32 compute~\citep{dettmers2023qlora}. \emph{KV cache:} asymmetric per-token INT8/INT4/INT2 (one scale per token over the head dimension), applied by a fake-quantising cache. The prompt is not quantised, and the 64 most recent positions stay in full precision, following KIVI practice~\citep{liu2024kivi,hooper2024kvquant}. \emph{Attention:} sink+window~\citep{xiao2023streaming} and top-$k$ heavy-hitter~\citep{zhang2023h2o} masks keeping 50\,\% of keys, plus single-head 50\,\% masks on 24 heads for H2~\citep{xiao2024duo}.
+
+\textbf{Metrics.} Accuracy uses paired bootstrap 95\,\% CIs over problems. \emph{First divergence} $T_\text{div}$ is the first generated position where the compressed decode departs from the reference decode. A trajectory that never departs is right-censored at its length, and we report the Kaplan--Meier median. \emph{Answer-level divergence} (post hoc, amendment A10) is computed among diverged trajectories. The conversion rate is the fraction whose final answer changes. Changed answers are labelled harmful (right$\to$wrong), helpful (wrong$\to$right) or wrong$\to$different-wrong.
+
+\textbf{Energy.} Energy per problem is the difference of the NVML hardware energy counter over a run; on Qwen the reference and NF4 are medians of three repeats (spread $<$0.4\,J). Fake-quant KV and masked attention run at reference speed, so their energy is \emph{simulated} (s*): measured reference energy times a cost ratio from a decode step model $\alpha/B+\gamma+\beta t$ fitted on a latency micro-benchmark ($r^2=0.996$), evaluated on each cell's own generation lengths. Saved bytes are priced at the weight-read bandwidth (registered primary) or at the measured eager-attention cost (secondary). The unit is energy per correct answer.
+
+\textbf{Controls.} Before any cell counts, the harness must reproduce the reference token-for-token through plain eager attention, the 16-bit fake-quant cache and the custom attention function. It did on every run (0/50 mismatches, $\max|\Delta\log p|=0$), across both platforms (Colab, Kaggle) and all three models.
+
+\section{Registered results (Qwen2.5-1.5B)}\label{sec:registered}
+\begin{table}[t]
+\centering\small
+\caption{Qwen2.5-1.5B on GSM8K-300. Gap is reference minus cell, in points [95\,\% CI]. KM: Kaplan--Meier median first-divergence token ($\infty$: most trajectories never diverge). Conv.: P(answer changes $\mid$ diverged). Changed: final answers that differ from the reference. E/correct: energy per correct answer, measured (m) or simulated on the primary reading (s*).}
+\label{tab:qwen}
+\begin{tabular}{lrrrrrr}
+\toprule
+Configuration & Acc.\,\% & Gap [CI] & KM & Conv. & Changed & E/correct (J) \\
+\midrule
+Reference (fp32) & 64.7 & -- & -- & -- & -- & 347 (m) \\
+INT8 KV & 65.0 & $-0.3$ [$-2.3$, 1.7] & $\infty$ & 0.30 & 22 & 338 (s*) \\
+INT4 KV & 52.3 & 12.3 [6.3, 17.7] & 8 & 0.50 & 146 & 388 (s*) \\
+INT2 KV & 9.7 & 55.0 [49.3, 60.7] & 3 & 0.90 & 268 & 3598 (s*) \\
+NF4 weights & 59.0 & 5.7 [0.3, 11.7] & 5 & 0.43 & 127 & 437 (m) \\
+Sink+window 50\,\% & 64.7 & 0.0 [$-4.3$, 4.3] & 15 & 0.32 & 88 & 337 (s*) \\
+Top-$k$ heavy-hitter 50\,\% & 65.3 & $-0.7$ [$-3.0$, 1.7] & 240 & 0.33 & 34 & 335 (s*) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{H1 (KV error grows with reasoning length): refuted.} The divergence clause passes. KM median $T_\text{div}$ falls monotonically from $\infty$ to 8 to 3 tokens (INT8$\to$INT4$\to$INT2), with non-overlapping CIs. The length clause fails. The INT4-KV gap is 11 / 13 / 13 points across short / middle / long tertiles, a ratio of 1.18 against the registered $\geq 2$. Within difficulty strata the ratios are 4.3, 0.53 and 1.15 (easy, medium, hard). Divergence is early rather than cumulative. Its hazard per token is \emph{higher} for NF4 weights (0.094) than for INT4 KV (0.068), even though NF4 loses less than half the accuracy. $T_\text{div}$ counts harmless paraphrase. That is why we added the answer-level statistic as a labelled secondary (\S\ref{sec:churn}).
+
+\textbf{H2 (attention entropy predicts head sparsification damage): under-powered.} The registered rule gives this label: $|\rho(\text{entropy},\Delta\text{acc})| = 0.40$ over 24 heads, between the refute (0.3) and confirm (0.6) thresholds. We note three things alongside the label. The sign is opposite to the prediction ($\rho=-0.40$ against $\geq+0.6$). The secondary outcome shows no relation ($\rho(\text{entropy},\text{KL})=0.04$). And the perturbation sits at the accuracy floor: 20 of 24 heads lose no problem, and 4 lose one.
+
+\textbf{H3 (the frontier is non-monotone and a selector beats fixed configurations): refuted.} The best energy per correct answer is not the most aggressive configuration: top-$k$ 50\,\% gets 335\,J against 3598\,J for INT2. But it beats the reference by only 3.6\,\%, inside the accuracy CIs. The difficulty-aware selector loses 0.3 points against the best fixed configuration at equal energy, against a registered $\geq+1$. An oracle that picks the cheapest correct configuration per problem would reach 80.7\,\% at 174\,J. That shows headroom no cheap difficulty signal captures. On the secondary eager reading, which prices KV bytes at what unfused T4 attention actually pays, INT8 KV saves 33\,\% per correct answer. This is a property of the implementation, not of the method.
+
+\section{Accuracy hides answer churn (post hoc, three models)}\label{sec:churn}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_churn.pdf}
+\caption{Answers flipped by each compression on GSM8K-300, per model. Bars above zero flip wrong$\to$right; bars below flip right$\to$wrong; the diamond is the net change. The numbers on top count all changed final answers, including wrong$\to$different-wrong.}
+\label{fig:churn}
+\end{figure}
+Figure~\ref{fig:churn} shows what net accuracy averages away. On Qwen, sink+window attention changes 88 of 300 final answers (22 right$\to$wrong, 22 wrong$\to$right, 44 wrong$\to$different-wrong) at exactly 0.0 points net; the same cell changes 125 answers on SmolLM2 ($+2.0$ points) and 117 on OLMo-2 ($-7.0$). NF4 changes 102--175 answers per model, and even INT8 KV, lossless everywhere, changes 17--22. Our prediction, frozen before the two new runs, that churn \emph{at no net loss} would replicate holds on SmolLM2 but not on OLMo-2. The weaker claim holds on all three: changed answers exceed the net change several-fold. Once a trace diverges, its answer changes with probability 0.30--0.61 across the 12 model--method cells (0.30--0.53 for INT8 KV alone), above our predicted 0.2--0.4 for the MHA models, so this is not a model-independent constant. A compressed model at ``no accuracy loss'' is therefore not a drop-in replacement for a user, a cache of answers or a downstream verifier, and reporting changed answers next to accuracy costs nothing.
+
+\section{Where INT4-KV damage comes from, and why rankings flip}\label{sec:mechanism}
+\begin{table}[t]
+\centering\small
+\caption{Core cells on three models (gap in points, reference minus cell, [95\,\% CI]). Rel.: gap / reference accuracy. NF4 energy: measured NF4 / fp32 energy per problem, within model only.}
+\label{tab:models}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lccc}
+\toprule
+ & Qwen2.5-1.5B & SmolLM2-1.7B & OLMo-2-1B \\
+Query heads per KV head; head dim & 6; 128 & 1; 64 & 1; 128 \\
+\midrule
+Reference accuracy & 64.7\,\% & 43.3\,\% & 66.0\,\% \\
+INT8 KV gap & $-0.3$ [$-2.3$, 1.7] & $-1.0$ [$-2.7$, 0.7] & 0.3 [$-0.7$, 1.7] \\
+INT4 KV gap (rel.) & \textbf{12.3} [6.3, 17.7] (0.19) & $-1.3$ [$-6.3$, 3.3] ($-0.03$) & $-2.0$ [$-5.3$, 1.3] ($-0.03$) \\
+NF4 gap & 5.7 [0.3, 11.7] & 5.0 [0.0, 10.0] & $-0.3$ [$-5.3$, 4.3] \\
+Sink+window 50\,\% gap & 0.0 [$-4.3$, 4.3] & $-2.0$ [$-6.7$, 2.7] & \textbf{7.0} [2.0, 12.0] \\
+NF4 energy ratio & 1.15 & 1.16 & 1.51 \\
+\bottomrule
+\end{tabular}
+\end{table}
+On Qwen the INT4 collapse is a \emph{key} effect concentrated on \emph{recent} tokens. In a diagnostic run without the full-precision tail, quantising keys alone gives a next-token KL of 9.0 nats, while quantising values alone gives 0.005. A 64-token full-precision tail reduces the KL from 9.8 to 0.09. Shrinking the tail to 8 tokens nearly doubles the GSM8K loss (12.3$\to$23.0 points, CI [17.7, 28.3]), but on ARC-Challenge, whose answers are short, the loss stays at 1.0 point.
+
+Table~\ref{tab:models} adds the cross-model contrast. Both MHA models are lossless at INT4 KV. SmolLM2 alone would be confounded, because its head dimension of 64 makes per-token INT4 finer. OLMo-2 has Qwen's head dimension and is also lossless, so head dimension does not explain the gap. Two candidates remain. One is key sharing: each Qwen key serves six query heads, so one quantisation error reaches six attention patterns. The other is outlier channels in the keys, which per-token key quantisation handles poorly~\citep{liu2024kivi,hooper2024kvquant} and which OLMo-2's QK-norm bounds; we did not measure Qwen's. Three models cannot separate the two, so we state it as a hypothesis. The excess conversion of INT4 KV over sink+window (0.17 on Qwen, 0.09 and $-0.10$ on the MHA models) is consistent with either.
+
+The cross-model table also shows that \emph{no compression ranking holds across models}. Qwen is hurt by INT4 KV $\gg$ NF4 $>$ sink+window. OLMo-2 is hurt by sink+window $\gg$ NF4 $\approx$ INT4 KV $\approx 0$. SmolLM2 is hurt only by NF4. A selector or a recommendation calibrated on one model picks the wrong method on another. That matches H3's refutation from a different angle.
+
+\section{Energy on a T4}\label{sec:energy}
+NF4 weights never reduced measured energy. On Qwen they cost 258 against 224\,J per problem (+15\,\%) and 437 against 347\,J per correct answer, although NF4 generated 13\,\% \emph{fewer} tokens. The ratio is 1.16 on SmolLM2 and 1.51 on OLMo-2 (single runs, never pooled across models); parameter counts are similar (1.5--1.7\,B), and dequantisation-bound kernels on sm75 are a plausible but untested cause. For KV and attention compression the registered (bandwidth-priced) frontier is flat; the 33\,\% INT8-KV saving appears only when bytes are priced at eager-attention cost, a property of the unfused implementation rather than of KV compression~\citep{arya2025edge}.
+
+\section{Limitations and conclusion}
+Three 1.5\,B-class models, greedy decoding, one run per cell and 300 problems give wide CIs (about $\pm$4 points for sink+window). KV and attention energy is modelled, and missing for SmolLM2 (its latency benchmark ran out of memory before we fixed it). Everything beyond the registered tests is post hoc or exploratory; predictions for SmolLM2 and OLMo-2 were frozen before those runs, and 7 of 8 and 5 of 8 held. Difficulty strata exist only for Qwen; SmolLM2 ran at batch size 4, the others at 8. On hardware with native INT4 KV or fused sparse attention, the energy conclusions would change but the answer-level ones would not.
+
+The mechanisms we pre-registered did not survive their tests. What survived replication is a measurement point: compression that leaves accuracy unchanged still rewrites a large share of final answers, and which compression is safe depends on the model. We recommend reporting changed answers next to accuracy, validating a compression choice on the target model, and measuring energy rather than assuming fewer bits mean fewer joules.
+
+\paragraph{Compute.} All experiments ran on free-tier NVIDIA T4 GPUs provided by Google Colab and Kaggle: about 26 T4-GPU-hours in total, including reclaimed and failed sessions. We thank both platforms for free access, without which this study could not have been run.
+
+\paragraph{Reproducibility.} The pre-registration, every amendment, the per-run log and compute ledger, the code (with unit tests and the zero-change control) and all generations will be released with the camera-ready version.
+
+{\small
+\bibliographystyle{plainnat}
+\bibliography{refs}
+}
+\end{document}

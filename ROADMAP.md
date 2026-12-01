@@ -47,7 +47,7 @@ Ten weeks, one project at a time, minimum-viable version first. Tick boxes as yo
 - [ ] Difficulty-aware per-problem selector (cheap signals: first-token entropy, short-draft agreement); oracle vs learned selector table
 - [ ] H1, H2, H3 each marked confirmed / refuted / under-powered against the pre-registered thresholds
 - [ ] Negative-results section drafted
-- [ ] 4-page workshop paper in `paper/`
+- [ ] 4-page workshop paper in `paper/` — first full draft 2026-12-01 (`paper/main.pdf`; pre-submission checklist in `paper/README.md`)
 - [ ] One-page summary for Sanchari Sen (frontier and selector); one for Yogesh Simmhan (latency model, measured-vs-simulated energy)
 - [ ] `python -m src.reproduce --figure frontier` works from cached logs
 - [ ] Decide whether the full version (full GSM8K, 3B, all KV schemes, self-consistency) is worth ~80 more GPU-hours
